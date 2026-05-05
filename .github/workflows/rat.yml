@@ -39,14 +39,14 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-maven-
 
-      - name: 'Setup Temurin JDK 8, 11, 17 & 21'
+      - name: 'Setup Temurin JDK 17, 21 & 25'
         uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
           java-version: |
-            11
             17
             21
+            25
 
       - name: Run Rat
         run: mvn test -Dmaven.main.skip=true -Dmaven.test.skip=true -DskipTests=true -Dinvoker.skip=true -P rat -pl :avro-toplevel
