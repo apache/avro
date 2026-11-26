@@ -43,14 +43,23 @@ public class DeflateCodec extends Codec {
 
   static class Option extends CodecFactory {
     private final int compressionLevel;
+    private final int initialOutputBufferSize;
 
     Option(int compressionLevel) {
+      this(compressionLevel, DEFAULT_BUFFER_SIZE);
+    }
+
+    Option(int compressionLevel, int initialOutputBufferSize) {
+      if (initialOutputBufferSize <= 0) {
+        throw new IllegalArgumentException("Initial output buffer size must be positive: " + initialOutputBufferSize);
+      }
       this.compressionLevel = compressionLevel;
+      this.initialOutputBufferSize = initialOutputBufferSize;
     }
 
     @Override
     protected Codec createInstance() {
-      return new DeflateCodec(compressionLevel);
+      return new DeflateCodec(compressionLevel, initialOutputBufferSize);
     }
   }
 
@@ -59,9 +68,15 @@ public class DeflateCodec extends Codec {
   // currently only do 'nowrap' -- RFC 1951, not zlib
   private final boolean nowrap = true;
   private final int compressionLevel;
+  private final int initialOutputBufferSize;
 
   public DeflateCodec(int compressionLevel) {
+    this(compressionLevel, DEFAULT_BUFFER_SIZE);
+  }
+
+  private DeflateCodec(int compressionLevel, int initialOutputBufferSize) {
     this.compressionLevel = compressionLevel;
+    this.initialOutputBufferSize = initialOutputBufferSize;
   }
 
   @Override
@@ -80,8 +95,8 @@ public class DeflateCodec extends Codec {
 
   @Override
   public ByteBuffer decompress(ByteBuffer data) throws IOException {
-    NonCopyingByteArrayOutputStream baos = capacityLimitedOutputStream(DEFAULT_BUFFER_SIZE);
-    try (OutputStream outputStream = new InflaterOutputStream(baos, getInflater())) {
+    NonCopyingByteArrayOutputStream baos = capacityLimitedOutputStream(initialOutputBufferSize);
+    try (OutputStream outputStream = new InflaterOutputStream(baos, getInflater(), DEFAULT_BUFFER_SIZE)) {
       outputStream.write(data.array(), computeOffset(data), data.remaining());
     }
     return baos.asByteBuffer();

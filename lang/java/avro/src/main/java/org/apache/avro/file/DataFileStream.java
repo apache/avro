@@ -81,6 +81,7 @@ public class DataFileStream<D> implements Iterator<D>, Iterable<D>, Closeable {
   long blockRemaining; // # entries remaining in block
   byte[] syncBuffer = new byte[DataFileConstants.SYNC_SIZE];
   private Codec codec;
+  private CodecFactory codecFactory;
 
   /**
    * Construct a reader for an input stream. For file-based input, use
@@ -154,6 +155,9 @@ public class DataFileStream<D> implements Iterator<D>, Iterable<D>, Closeable {
   }
 
   Codec resolveCodec() {
+    if (codecFactory != null) {
+      return codecFactory.createInstance();
+    }
     String codecStr = getMetaString(DataFileConstants.CODEC);
     if (codecStr != null) {
       return CodecFactory.fromString(codecStr).createInstance();
@@ -167,6 +171,27 @@ public class DataFileStream<D> implements Iterator<D>, Iterable<D>, Closeable {
    */
   public Header getHeader() {
     return header;
+  }
+
+  /**
+   * Configures this reader to use the given codec, which must match the file's
+   * codec. May not be reset after block reading has begun.
+   *
+   * @return this reader
+   * @throws IllegalArgumentException if the codec names differ
+   * @throws AvroRuntimeException if block reading has begun
+   */
+  public DataFileStream<D> setCodec(CodecFactory codecFactory) {
+    if (block != null) {
+      throw new AvroRuntimeException("Cannot configure codec after block reading has begun");
+    }
+    Codec configuredCodec = codecFactory.createInstance();
+    if (!configuredCodec.getName().equals(codec.getName())) {
+      throw new IllegalArgumentException("Codec must match the file's codec: " + codec.getName());
+    }
+    this.codecFactory = codecFactory;
+    this.codec = configuredCodec;
+    return this;
   }
 
   /** Return the schema used in this file. */

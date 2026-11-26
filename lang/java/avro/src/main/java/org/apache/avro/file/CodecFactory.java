@@ -58,6 +58,20 @@ public abstract class CodecFactory {
   }
 
   /**
+   * Deflate codec, with specific compression level and initial decompression output
+   * capacity. The output buffer grows as needed.
+   *
+   * @param compressionLevel        the compression level, between 0 and 9 inclusive,
+   *                                or {@link Deflater#DEFAULT_COMPRESSION}
+   * @param initialOutputBufferSize the initial decompression output capacity in
+   *                                bytes; must be positive
+   * @throws IllegalArgumentException if initialOutputBufferSize is not positive
+   */
+  public static CodecFactory deflateCodec(int compressionLevel, int initialOutputBufferSize) {
+    return new DeflateCodec.Option(compressionLevel, initialOutputBufferSize);
+  }
+
+  /**
    * XZ codec, with specific compression. compressionLevel should be between 1 and
    * 9, inclusive.
    */
