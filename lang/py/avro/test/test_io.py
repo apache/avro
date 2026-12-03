@@ -28,16 +28,11 @@ import unittest
 import unittest.mock
 import uuid
 import warnings
-from typing import BinaryIO, Collection, Dict, List, Optional, Tuple, Union, cast
+from typing import BinaryIO, Collection, Optional, Tuple, cast
 
 import avro.io
 import avro.schema
 import avro.timezones
-from avro.utils import TypedDict
-
-
-class DefaultValueTestCaseType(TypedDict):
-    H: object
 
 
 SCHEMAS_TO_VALIDATE = tuple(
@@ -238,12 +233,12 @@ DEFAULT_VALUE_EXAMPLES = (
     ("null", None),
     ("boolean", True),
     ("string", "foo"),
-    ("bytes", "\xff\xff"),
+    ("bytes", "\x00\x7f\x80\xff", b"\x00\x7f\x80\xff"),
     ("int", 5),
     ("long", 5),
     ("float", 1.1),
     ("double", 1.1),
-    ({"type": "fixed", "name": "F", "size": 2}, "\xff\xff"),
+    ({"type": "fixed", "name": "F", "size": 4}, "\x00\x7f\x80\xff", b"\x00\x7f\x80\xff"),
     ({"type": "enum", "name": "F", "symbols": ["FOO", "BAR"]}, "FOO"),
     ({"type": "array", "items": "int"}, [1, 2, 3]),
     ({"type": "map", "values": "int"}, {"a": 1, "b": 2}),
@@ -303,6 +298,18 @@ def read_datum(
     decoder = avro.io.BinaryDecoder(reader)
     datum_reader = avro.io.DatumReader(writers_schema, readers_schema)
     return datum_reader.read(decoder)
+
+
+def reader_schema_with_default(field_type: Collection[str], default: object) -> avro.schema.Schema:
+    return avro.schema.parse(
+        json.dumps(
+            {
+                "type": "record",
+                "name": "Test",
+                "fields": [{"name": "H", "type": field_type, "default": default}],
+            }
+        )
+    )
 
 
 class IoValidateTestCase(unittest.TestCase):
@@ -452,7 +459,8 @@ class DefaultValueTestCase(unittest.TestCase):
     def __init__(
         self,
         field_type: Collection[str],
-        default: Union[Dict[str, int], List[int], None, float, str],
+        default: object,
+        expected_bytes: Optional[bytes] = None,
     ) -> None:
         """Ignore the normal signature for unittest.TestCase because we are generating
         many test cases from this one class. This is safe as long as the autoloader
@@ -462,35 +470,16 @@ class DefaultValueTestCase(unittest.TestCase):
         super().__init__("check_default_value")
         self.field_type = field_type
         self.default = default
+        self.expected = default if expected_bytes is None else expected_bytes
         # Never hide repeated warnings when running this test case.
         warnings.simplefilter("always")
 
     def check_default_value(self) -> None:
-        datum_read: DefaultValueTestCaseType
         with warnings.catch_warnings(record=True) as _actual_warnings:
-            datum_to_read = cast(DefaultValueTestCaseType, {"H": self.default})
-            readers_schema = avro.schema.parse(
-                json.dumps(
-                    {
-                        "type": "record",
-                        "name": "Test",
-                        "fields": [
-                            {
-                                "name": "H",
-                                "type": self.field_type,
-                                "default": self.default,
-                            }
-                        ],
-                    }
-                )
-            )
+            readers_schema = reader_schema_with_default(self.field_type, self.default)
             writer, _, _ = write_datum(LONG_RECORD_DATUM, LONG_RECORD_SCHEMA)
-            datum_read_ = cast(
-                DefaultValueTestCaseType,
-                read_datum(writer, LONG_RECORD_SCHEMA, readers_schema),
-            )
-            datum_read = {"H": cast(bytes, datum_read_["H"]).decode()} if isinstance(datum_read_["H"], bytes) else datum_read_
-            self.assertEqual(datum_to_read, datum_read)
+            datum_read = read_datum(writer, LONG_RECORD_SCHEMA, readers_schema)
+            self.assertEqual(datum_read, {"H": self.expected}, f"Default for {self.field_type!r}")
 
 
 class TestIncompatibleSchemaReading(unittest.TestCase):
@@ -756,6 +745,14 @@ class TestDatumReaderCollectionAvailableBytes(unittest.TestCase):
 
 
 class TestMisc(unittest.TestCase):
+    def test_rejects_non_byte_character_in_default(self) -> None:
+        writer, _, _ = write_datum(LONG_RECORD_DATUM, LONG_RECORD_SCHEMA)
+        for field_type in ("bytes", {"type": "fixed", "name": "F", "size": 1}):
+            with self.subTest(field_type=field_type):
+                readers_schema = reader_schema_with_default(field_type, "\u0100")
+                with self.assertRaises(avro.errors.InvalidDefaultException):
+                    read_datum(writer, LONG_RECORD_SCHEMA, readers_schema)
+
     def test_decimal_bytes_small_scale(self) -> None:
         """Avro should raise an AvroTypeException when attempting to write a decimal with a larger exponent than the schema's scale."""
         datum = decimal.Decimal("3.1415")
@@ -1365,7 +1362,7 @@ def load_tests(loader: unittest.TestLoader, default_tests: None, pattern: None) 
     suite.addTests(
         SchemaPromotionTestCase(write_type, read_type) for write_type, read_type in itertools.combinations(("int", "long", "float", "double"), 2)
     )
-    suite.addTests(DefaultValueTestCase(field_type, default) for field_type, default in DEFAULT_VALUE_EXAMPLES)
+    suite.addTests(DefaultValueTestCase(*example) for example in DEFAULT_VALUE_EXAMPLES)
     suite.addTests(loader.loadTestsFromTestCase(TestIncompatibleSchemaReading))
     suite.addTests(loader.loadTestsFromTestCase(TestBinaryDecoderAvailableBytes))
     suite.addTests(loader.loadTestsFromTestCase(TestDatumReaderCollectionAvailableBytes))

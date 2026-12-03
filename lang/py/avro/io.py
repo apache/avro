@@ -1294,7 +1294,11 @@ class DatumReader:
             if isinstance(default_value, bytes):
                 return default_value
             if isinstance(default_value, str):
-                return default_value.encode()
+                # Avro maps each code point in a bytes or fixed default to one byte.
+                try:
+                    return default_value.encode("latin-1")
+                except UnicodeEncodeError as exc:
+                    raise avro.errors.InvalidDefaultException(field_schema, default_value) from exc
             raise avro.errors.InvalidDefaultException(field_schema, default_value)
         if field_schema.type in ("enum", "string"):
             if isinstance(default_value, str):
