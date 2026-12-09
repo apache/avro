@@ -49,7 +49,7 @@
     <jetty.version>9.4.58.v20250814</jetty.version>
     <jopt-simple.version>5.0.4</jopt-simple.version>
     <junit5.version>5.14.5</junit5.version>
-    <maven-core.version>3.9.6</maven-core.version>
+    <maven-core.version>3.9.14</maven-core.version>
     <mockito.version>5.25.0</mockito.version>
     <netty.version>4.2.21.Final</netty.version>
     <protobuf.version>4.36.2</protobuf.version>
@@ -91,7 +91,6 @@
     <module>integration-test</module>
     <module>perf</module>
     <module>interop-data-test</module>
-    <module>java17-test</module>
   </modules>
 
   <build>
@@ -179,6 +178,7 @@
             <enableAssertions>false</enableAssertions>
             <trimStackTrace>false</trimStackTrace>
             <runOrder>random</runOrder>
+            <forkCount>1C</forkCount>
             <parallel>all</parallel>
             <useUnlimitedThreads>true</useUnlimitedThreads>
             <!--<perCoreThreadCount>true</perCoreThreadCount>-->
@@ -341,8 +341,7 @@
               <file>${main.basedir}/lang/java/eclipse-java-formatter.xml</file>
               <version>4.19</version>
             </eclipse>
-            <!-- Temporarily disabled for JDK 16+ builds -->
-            <!--<removeUnusedImports/>-->
+            <removeUnusedImports/>
             <replaceRegex>
               <name>Remove wildcard imports</name>
               <searchRegex>import\s+[^\*\s]+\*;(\r\n|\r|\n)</searchRegex>
@@ -500,13 +499,6 @@
           </plugin>
         </plugins>
       </build>
-    </profile>
-    <!-- This profile is used on tests to validate backwards compatibility with Hadoop 2 -->
-    <profile>
-      <id>hadoop2</id>
-      <properties>
-        <hadoop.version>2.10.1</hadoop.version>
-      </properties>
     </profile>
   </profiles>
 

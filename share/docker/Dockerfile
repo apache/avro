@@ -59,9 +59,9 @@ RUN apt-get -qqy update \
                                                  libsnappy1v5 \
                                                  libssl-dev \
                                                  make \
-                                                 openjdk-11-jdk \
                                                  openjdk-17-jdk \
                                                  openjdk-21-jdk \
+                                                 openjdk-25-jdk \
                                                  perl \
                                                  source-highlight \
                                                  subversion \
@@ -72,7 +72,7 @@ RUN apt-get -qqy update \
 
 # Install a maven release  -------------------------------------------
 # Inspired from https://github.com/apache/accumulo-docker/blob/bbb9892e165d40fb35fa19f38929effc5d0c709b/Dockerfile#L30
-ENV MAVEN_VERSION=3.9.11
+ENV MAVEN_VERSION=3.9.12
 # Ideally we use the 1st URL only, but if the version is outdated (or we're grabbing the .asc file), we might have to pull from the dist/archive :/
 ENV APACHE_DIST_URLS="https://www.apache.org/dyn/closer.cgi?action=download&filename= \
   https://www-us.apache.org/dist/ \
@@ -217,7 +217,7 @@ RUN cd /opt ; \
 
 ENV PATH=$PATH:/opt/dotnet
 
-# Since we want the JDK21 as a default, we have to re-prepend it to the PATH.
-RUN update-java-alternatives  -s "java-1.21.*"
+# Since we want the JDK25 as a default, we have to re-prepend it to the PATH.
+RUN update-java-alternatives  -s "java-1.25.*"
 
 CMD ["/bin/bash", "-i"]
