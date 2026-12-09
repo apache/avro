@@ -482,6 +482,15 @@ static void testCompactSchemas() {
     }
 }
 
+static void testFormFeedInStringDefault() {
+    const char *schema = R"({"type":"record","name":"FormFeedDefault","fields":[{"name":"text","type":"string","default":"before\fafter \\f"}]})";
+    const auto serialized = compileJsonSchemaFromString(schema).toJson(false);
+    BOOST_CHECK_EQUAL(serialized, schema);
+
+    const auto reparsed = compileJsonSchemaFromString(serialized);
+    BOOST_CHECK_EQUAL(reparsed.root()->defaultValueAt(0).value<std::string>(), "before\fafter \\f");
+}
+
 static void testLogicalTypes() {
     const char *bytesBigDecimalType = R"({
         "type": "bytes",
@@ -971,6 +980,7 @@ init_unit_test_suite(int /*argc*/, char * /*argv*/[]) {
     ADD_PARAM_TEST(ts, avro::schema::testMalformedLogicalTypes,
                    avro::schema::malformedLogicalTypes);
     ts->add(BOOST_TEST_CASE(&avro::schema::testCompactSchemas));
+    ts->add(BOOST_TEST_CASE(&avro::schema::testFormFeedInStringDefault));
     ts->add(BOOST_TEST_CASE(&avro::schema::testCustomLogicalType));
     ts->add(BOOST_TEST_CASE(&avro::schema::testParseCustomAttributes));
     ts->add(BOOST_TEST_CASE(&avro::schema::testAddCustomAttributes));
