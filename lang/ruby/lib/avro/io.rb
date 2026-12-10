@@ -374,14 +374,16 @@ module Avro
         end
 
         # fill in the default values
-        readers_fields_hash.each do |field_name, field|
-          next if read_record.key?(field_name)
+        if read_record.size < readers_fields_hash.size
+          readers_fields_hash.each do |field_name, field|
+            next if read_record.key?(field_name)
 
-          if field.default?
-            field_val = read_default_value(field.type, field.default)
-            read_record[field.name] = field_val
-          else
-            raise AvroError, "Missing data for #{field.type} with no default"
+            if field.default?
+              field_val = read_default_value(field.type, field.default)
+              read_record[field.name] = field_val
+            else
+              raise AvroError, "Missing data for #{field.type} with no default"
+            end
           end
         end
 
