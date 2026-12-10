@@ -166,6 +166,8 @@ module Avro
 
     # Write leaf values
     class BinaryEncoder
+      SINGLE_BYTES = Array.new(0x100) { |n| n.chr.b.freeze }.freeze
+
       attr_reader :writer
 
       def initialize(writer)
@@ -180,8 +182,7 @@ module Avro
       # a boolean is written as a single byte
       # whose value is either 0 (false) or 1 (true).
       def write_boolean(datum)
-        on_disk = datum ? 1.chr : 0.chr
-        writer.write(on_disk)
+        writer.write(SINGLE_BYTES[datum ? 1 : 0])
       end
 
       # int and long values are written using variable-length,
@@ -195,10 +196,10 @@ module Avro
       def write_long(n)
         n = (n << 1) ^ (n >> 63)
         while (n & ~0x7F) != 0
-          @writer.write(((n & 0x7f) | 0x80).chr)
+          @writer.write(SINGLE_BYTES[(n & 0x7f) | 0x80])
           n >>= 7
         end
-        @writer.write(n.chr)
+        @writer.write(SINGLE_BYTES[n])
       end
 
       # A float is written as 4 bytes.
@@ -226,7 +227,9 @@ module Avro
       # A string is encoded as a long followed by that many bytes of
       # UTF-8 encoded character data
       def write_string(datum)
-        datum = datum.encode('utf-8') if datum.respond_to? :encode
+        unless datum.is_a?(String) && datum.encoding == Encoding::UTF_8
+          datum = datum.encode(Encoding::UTF_8) if datum.respond_to? :encode
+        end
         write_bytes(datum)
       end
 
