@@ -19,11 +19,19 @@ require 'test_help'
 
 class TestSchemaValidator < Test::Unit::TestCase
   def validate!(schema, value, options = {})
-    Avro::SchemaValidator.validate!(schema, value, options)
+    valid = Avro::SchemaValidator.valid?(schema, value, options)
+    begin
+      result = Avro::SchemaValidator.validate!(schema, value, options)
+    rescue Avro::SchemaValidator::ValidationError
+      assert_false(valid, "expected SchemaValidator.valid? to fail for #{value.inspect} with #{options}")
+      raise
+    end
+    assert_true(valid, "expected SchemaValidator.valid? to succeed for #{value.inspect} with #{options}")
+    result
   end
 
   def validate_simple!(schema, value)
-    Avro::SchemaValidator.validate!(schema, value, recursive: false)
+    validate!(schema, value, recursive: false)
   end
 
   def hash_to_schema(hash)
@@ -43,14 +51,14 @@ class TestSchemaValidator < Test::Unit::TestCase
 
   def assert_valid_schema(schema, valid, invalid, simple = false)
     valid.each do |value|
-      assert_nothing_raised { Avro::SchemaValidator.validate!(schema, value) }
-      assert_nothing_raised { Avro::SchemaValidator.validate!(schema, value, recursive: false) } if simple
+      assert_nothing_raised { validate!(schema, value) }
+      assert_nothing_raised { validate_simple!(schema, value) } if simple
     end
 
     invalid.each do |value|
-      assert_raise { Avro::SchemaValidator.validate!(schema, value) }
-      assert_raise { Avro::SchemaValidator.validate!(schema, value, recursive: false) } if simple
-      assert_nothing_raised { Avro::SchemaValidator.validate!(schema, value, recursive: false) } unless simple
+      assert_raise(Avro::SchemaValidator::ValidationError) { validate!(schema, value) }
+      assert_raise(Avro::SchemaValidator::ValidationError) { validate_simple!(schema, value) } if simple
+      assert_nothing_raised { validate_simple!(schema, value) } unless simple
     end
   end
 

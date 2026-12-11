@@ -117,10 +117,7 @@ module Avro
 
     # Determine if a ruby datum is an instance of a schema
     def self.validate(expected_schema, logical_datum, options = DEFAULT_VALIDATE_OPTIONS)
-      SchemaValidator.validate!(expected_schema, logical_datum, options)
-      true
-    rescue SchemaValidator::ValidationError
-      false
+      SchemaValidator.valid?(expected_schema, logical_datum, options)
     end
 
     def initialize(type, logical_type=nil)
