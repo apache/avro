@@ -97,9 +97,7 @@ module Avro
       def read_string
         # A string is encoded as a long followed by that many bytes of
         # UTF-8 encoded character data.
-        read_bytes.tap do |string|
-          string.force_encoding(Encoding::UTF_8) if string.respond_to? :force_encoding
-        end
+        read_bytes&.force_encoding(Encoding::UTF_8)
       end
 
       def read(len)
@@ -373,7 +371,8 @@ module Avro
           end
         end
 
-        # fill in the default values
+        # fill in the default values if any fields are missing.
+        # read_record keys are always reader field names, so equal size means no field is missing.
         if read_record.size < readers_fields_hash.size
           readers_fields_hash.each do |field_name, field|
             next if read_record.key?(field_name)
