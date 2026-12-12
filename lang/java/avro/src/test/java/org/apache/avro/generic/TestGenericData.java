@@ -319,6 +319,39 @@ public class TestGenericData {
     assertEquals(a1, a2);
   }
 
+  @Test
+  void testArrayEqualsList() {
+    Schema schema = Schema.createArray(Schema.createUnion(Schema.create(Type.NULL), Schema.create(Type.INT)));
+    List<Integer> values = Arrays.asList(1, null, 2);
+    GenericData.Array<Integer> array = new GenericData.Array<>(schema, values);
+
+    assertEquals(array, array);
+    assertEquals(values, array);
+    assertEquals(array, values);
+    assertNotEquals(array, Arrays.asList(1, null, 3));
+    assertNotEquals(array, Arrays.asList(2, null, 1));
+    assertNotEquals(array, Arrays.asList(1, 2, 2));
+    assertNotEquals(array, Arrays.asList(1, null));
+    assertNotEquals(array, null);
+
+    GenericData.Array<Integer> empty = new GenericData.Array<>(0, schema);
+    assertEquals(Collections.emptyList(), empty);
+    assertEquals(empty, Collections.emptyList());
+    assertNotEquals(empty, new ArrayDeque<>());
+    assertNotEquals(new ArrayDeque<>(), empty);
+  }
+
+  @Test
+  void testArrayEqualsUsesElementEquality() {
+    Schema schema = Schema.createArray(Schema.create(Type.STRING));
+    List<CharSequence> strings = Collections.singletonList("value");
+    GenericData.Array<CharSequence> utf8s = new GenericData.Array<>(schema,
+        Collections.singletonList(new Utf8("value")));
+
+    assertNotEquals(strings, utf8s);
+    assertNotEquals(utf8s, strings);
+  }
+
   private Schema recordSchema() {
     List<Field> fields = new ArrayList<>();
     fields.add(new Field("anArray", Schema.createArray(Schema.create(Type.STRING)), null, null));

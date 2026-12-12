@@ -46,14 +46,19 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
 import java.util.UUID;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class TestGenericLogicalTypes {
 
@@ -117,6 +122,27 @@ public class TestGenericLogicalTypes {
     File test = write(GENERIC, nullableUuidSchema, u1, u2);
     assertEquals(expected, read(GenericData.get().createDatumReader(nullableStringSchema), test),
         "Should read UUIDs as Strings");
+  }
+
+  @Test
+  public void nullableUuidArrayEqualsListAfterRoundTrip() throws IOException {
+    Schema uuidSchema = LogicalTypes.uuid().addToSchema(Schema.create(Schema.Type.STRING));
+    Schema arraySchema = Schema.createArray(Schema.createUnion(Schema.create(Schema.Type.NULL), uuidSchema));
+    UUID u1 = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    UUID u2 = UUID.fromString("00000000-0000-0000-0000-000000000002");
+    List<UUID> expected = Arrays.asList(u1, null, u2);
+
+    File test = write(GENERIC, arraySchema, expected);
+    DatumReader<List<UUID>> reader = new GenericDatumReader<>(arraySchema, arraySchema, GENERIC);
+    List<UUID> actual = read(reader, test).get(0);
+    assertInstanceOf(GenericData.Array.class, actual);
+
+    assertAll(() -> assertTrue(expected.equals(actual)), () -> assertTrue(actual.equals(expected)),
+        () -> assertEquals(expected.hashCode(), actual.hashCode()),
+        () -> assertTrue(new HashSet<>(Collections.singleton(expected)).contains(actual)),
+        () -> assertTrue(new HashSet<>(Collections.singleton(actual)).contains(expected)),
+        () -> assertEquals("value", new HashMap<>(Collections.singletonMap(expected, "value")).get(actual)),
+        () -> assertEquals("value", new HashMap<>(Collections.singletonMap(actual, "value")).get(expected)));
   }
 
   @Test
