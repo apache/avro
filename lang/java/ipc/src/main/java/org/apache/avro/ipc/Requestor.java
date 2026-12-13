@@ -270,10 +270,13 @@ public abstract class Requestor {
   }
 
   private void setRemote(HandshakeResponse handshake) throws IOException {
-    remote = Protocol.parse(handshake.getServerProtocol().toString());
+    String serverText = handshake.getServerProtocol().toString();
+    remote = Protocol.parse(serverText);
     MD5 remoteHash = handshake.getServerHash();
-    REMOTE_HASHES.put(transceiver.getRemoteName(), remoteHash);
-    REMOTE_PROTOCOLS.putIfAbsent(remoteHash, remote);
+    if (ProtocolHash.of(serverText).equals(remoteHash)) {
+      REMOTE_HASHES.put(transceiver.getRemoteName(), remoteHash);
+      REMOTE_PROTOCOLS.putIfAbsent(remoteHash, remote);
+    }
   }
 
   /** Return the remote protocol. Force a handshake if required. */
