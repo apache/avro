@@ -28,6 +28,7 @@
 
 #include <array>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -37,22 +38,36 @@ namespace avro {
 enum Codec {
     NULL_CODEC = 0,
     DEFLATE_CODEC = 1,
-
-#ifdef SNAPPY_CODEC_AVAILABLE
     SNAPPY_CODEC = 2,
-#endif
-
-#ifdef ZSTD_CODEC_AVAILABLE
-    ZSTD_CODEC = 3,
-#endif
-
+    ZSTD_CODEC = 3
 };
+
+/**
+ * Returns true if the specified codec is available at runtime.
+ */
+AVRO_DECL bool isCodecAvailable(Codec codec);
 
 const int SyncSize = 16;
 /**
  * The sync value.
  */
 typedef std::array<uint8_t, SyncSize> DataFileSync;
+
+/**
+ * Avro files may include arbitrary user-specified metadata.
+ * File metadata is written as if defined by the following map schema:
+ *
+ * `{"type": "map", "values": "bytes"}`
+ *
+ * All metadata properties that start with "avro." are reserved.
+ * The following file metadata properties are currently used:
+ *
+ * - `avro.schema` contains the schema of objects stored in the file, as JSON data (required).
+ * - `avro.codec`, the name of the compression codec used to compress blocks, as a string.
+ *   Implementations are required to support the following codecs: "null" and "deflate".
+ *   If codec is absent, it is assumed to be "null". See avro.codecs for implementation details.
+ */
+typedef std::map<std::string, std::vector<uint8_t>> Metadata;
 
 /**
  * Type-independent portion of DataFileWriter.
@@ -65,13 +80,12 @@ class AVRO_DECL DataFileWriterBase {
     const EncoderPtr encoderPtr_;
     const size_t syncInterval_;
     Codec codec_;
+    std::optional<int> compressionLevel_;
 
     std::unique_ptr<OutputStream> stream_;
     std::unique_ptr<OutputStream> buffer_;
     const DataFileSync sync_;
     int64_t objectCount_;
-
-    typedef std::map<std::string, std::vector<uint8_t>> Metadata;
 
     Metadata metadata_;
     int64_t lastSync_;
@@ -119,9 +133,11 @@ public:
      * Constructs a data file writer with the given sync interval and name.
      */
     DataFileWriterBase(const char *filename, const ValidSchema &schema,
-                       size_t syncInterval, Codec codec = NULL_CODEC);
+                       size_t syncInterval, Codec codec = NULL_CODEC,
+                       const Metadata &metadata = {}, std::optional<int> compressionLevel = std::nullopt);
     DataFileWriterBase(std::unique_ptr<OutputStream> outputStream,
-                       const ValidSchema &schema, size_t syncInterval, Codec codec);
+                       const ValidSchema &schema, size_t syncInterval, Codec codec,
+                       const Metadata &metadata = {}, std::optional<int> compressionLevel = std::nullopt);
 
     DataFileWriterBase(const DataFileWriterBase &) = delete;
     DataFileWriterBase &operator=(const DataFileWriterBase &) = delete;
@@ -156,10 +172,14 @@ public:
      * Constructs a new data file.
      */
     DataFileWriter(const char *filename, const ValidSchema &schema,
-                   size_t syncInterval = 16 * 1024, Codec codec = NULL_CODEC) : base_(new DataFileWriterBase(filename, schema, syncInterval, codec)) {}
+                   size_t syncInterval = 16 * 1024, Codec codec = NULL_CODEC,
+                   const Metadata &metadata = {}, std::optional<int> compressionLevel = std::nullopt)
+        : base_(std::make_unique<DataFileWriterBase>(filename, schema, syncInterval, codec, metadata, compressionLevel)) {}
 
     DataFileWriter(std::unique_ptr<OutputStream> outputStream, const ValidSchema &schema,
-                   size_t syncInterval = 16 * 1024, Codec codec = NULL_CODEC) : base_(new DataFileWriterBase(std::move(outputStream), schema, syncInterval, codec)) {}
+                   size_t syncInterval = 16 * 1024, Codec codec = NULL_CODEC,
+                   const Metadata &metadata = {}, std::optional<int> compressionLevel = std::nullopt)
+        : base_(std::make_unique<DataFileWriterBase>(std::move(outputStream), schema, syncInterval, codec, metadata, compressionLevel)) {}
 
     DataFileWriter(const DataFileWriter &) = delete;
     DataFileWriter &operator=(const DataFileWriter &) = delete;
@@ -212,7 +232,6 @@ class AVRO_DECL DataFileReaderBase {
     ValidSchema dataSchema_;
     DecoderPtr dataDecoder_;
     std::unique_ptr<InputStream> dataStream_;
-    typedef std::map<std::string, std::vector<uint8_t>> Metadata;
 
     Metadata metadata_;
     DataFileSync sync_{};
@@ -306,6 +325,11 @@ public:
      * Return the last synchronization point before our current position.
      */
     int64_t previousSync() const;
+
+    /**
+     * Return the metadata for the data file.
+     */
+    const Metadata &metadata() const { return metadata_; }
 };
 
 /**
@@ -421,6 +445,11 @@ public:
      * Return the last synchronization point before our current position.
      */
     int64_t previousSync() { return base_->previousSync(); }
+
+    /**
+     * Return the metadata for the data file.
+     */
+    const Metadata &metadata() const { return base_->metadata(); }
 };
 
 } // namespace avro

@@ -45,15 +45,21 @@
     "underscore": "^1.13.2"
   },
   "devDependencies": {
-    "nyc": "^17.0.0",
-    "coveralls": "^3.1.1",
+    "nyc": "^18.0.0",
     "jshint": "^2.13.4",
-    "mocha": "10.8.2",
+    "mocha": "12.0.3",
     "tmp": "^0.2.1"
+  },
+  "overrides": {
+    "diff": "8.0.4",
+    "serialize-javascript": "7.0.5",
+    "lodash": "4.18.1",
+    "minimatch": "^9.0.0",
+    "uuid": "14.0.0"
   },
   "noAnalyze": true,
   "license": "Apache-2.0",
   "engine": {
-    "node": ">=0.11"
+    "node": ">=20"
   }
 }

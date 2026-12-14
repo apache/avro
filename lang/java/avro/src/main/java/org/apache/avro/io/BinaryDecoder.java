@@ -20,8 +20,10 @@ package org.apache.avro.io;
 import org.apache.avro.AvroRuntimeException;
 import org.apache.avro.InvalidNumberEncodingException;
 import org.apache.avro.SystemLimitException;
+import org.apache.avro.util.ByteBufferInputStream;
 import org.apache.avro.util.Utf8;
 
+import java.io.ByteArrayInputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
@@ -30,14 +32,14 @@ import java.util.Arrays;
 
 /**
  * An {@link Decoder} for binary-format data.
- * <p/>
+ * <p>
  * Instances are created using {@link DecoderFactory}.
- * <p/>
+ * <p>
  * This class may read-ahead and buffer bytes from the source beyond what is
  * required to serve its read methods. The number of unused bytes in the buffer
  * can be accessed by inputStream().remaining(), if the BinaryDecoder is not
  * 'direct'.
- * <p/>
+ * <p>
  *
  * @see Encoder
  * @see SystemLimitException
@@ -118,7 +120,7 @@ public class BinaryDecoder extends Decoder {
    * it exists) from this Decoder. The old source's state no longer depends on
    * this Decoder and its InputStream interface will continue to drain the
    * remaining buffer and source data.
-   * <p/>
+   * <p>
    * The decoder will read from the new source. The source will generally replace
    * the buffer with its own. If the source allocates a new buffer, it will create
    * it with size bufferSize.
@@ -214,7 +216,7 @@ public class BinaryDecoder extends Decoder {
           if (b > 0x7f) {
             // only the low 28 bits can be set, so this won't carry
             // the sign bit to the long
-            l = innerLongDecode((long) n);
+            l = innerLongDecode(n);
           } else {
             l = n;
           }
@@ -295,6 +297,7 @@ public class BinaryDecoder extends Decoder {
   @Override
   public Utf8 readString(Utf8 old) throws IOException {
     int length = SystemLimitException.checkMaxStringLength(readLong());
+    ensureAvailableBytes(length);
     Utf8 result = (old != null ? old : new Utf8());
     result.setByteLength(length);
     if (0 != length) {
@@ -318,6 +321,7 @@ public class BinaryDecoder extends Decoder {
   @Override
   public ByteBuffer readBytes(ByteBuffer old) throws IOException {
     int length = SystemLimitException.checkMaxBytesLength(readLong());
+    ensureAvailableBytes(length);
     final ByteBuffer result;
     if (old != null && length <= old.capacity()) {
       result = old;
@@ -404,8 +408,21 @@ public class BinaryDecoder extends Decoder {
   protected long doReadItemCount() throws IOException {
     long result = readLong();
     if (result < 0L) {
-      // Consume byte-count if present
-      readLong();
+      if (result == Long.MIN_VALUE) {
+        // Long.MIN_VALUE cannot be negated (-Long.MIN_VALUE overflows back to
+        // Long.MIN_VALUE), so it is not a valid block count. Reject it rather
+        // than letting it fall through as a negative "count" that would later be
+        // truncated to 0 and silently terminate the collection without consuming
+        // the end marker, desynchronizing decoding of subsequent fields.
+        throw new AvroRuntimeException("Malformed data. Block count is invalid: " + result);
+      }
+      // A negative block count is followed by a block byte-size; consume it.
+      final long bytecount = readLong();
+      if (bytecount < 0L) {
+        // The block byte-size is a byte count and must be non-negative, matching
+        // doSkipItems().
+        throw new AvroRuntimeException("Malformed data. Block byte-size is negative: " + bytecount);
+      }
       result = -result;
     }
     return result;
@@ -432,7 +449,16 @@ public class BinaryDecoder extends Decoder {
   private long doSkipItems() throws IOException {
     long result = readLong();
     while (result < 0L) {
+      if (result == Long.MIN_VALUE) {
+        // Consistent with doReadItemCount: Long.MIN_VALUE is not a valid block
+        // count (it cannot be negated), so reject it rather than treating it as
+        // a byte-sized block and continuing to skip.
+        throw new AvroRuntimeException("Malformed data. Block count is invalid: " + result);
+      }
       final long bytecount = readLong();
+      if (bytecount < 0L) {
+        throw new AvroRuntimeException("Malformed data. Block byte-size is negative: " + bytecount);
+      }
       doSkipBytes(bytecount);
       result = readLong();
     }
@@ -454,7 +480,7 @@ public class BinaryDecoder extends Decoder {
 
   @Override
   public long skipArray() throws IOException {
-    return doSkipItems();
+    return SystemLimitException.checkMaxCollectionLength(doSkipItems());
   }
 
   @Override
@@ -472,7 +498,7 @@ public class BinaryDecoder extends Decoder {
 
   @Override
   public long skipMap() throws IOException {
-    return doSkipItems();
+    return SystemLimitException.checkMaxCollectionLength(doSkipItems());
   }
 
   @Override
@@ -484,7 +510,7 @@ public class BinaryDecoder extends Decoder {
    * Returns true if the current BinaryDecoder is at the end of its source data
    * and cannot read any further without throwing an EOFException or other
    * IOException.
-   * <p/>
+   * <p>
    * Not all implementations of BinaryDecoder support isEnd(). Implementations
    * that do not support isEnd() will throw a
    * {@link java.lang.UnsupportedOperationException}.
@@ -509,15 +535,30 @@ public class BinaryDecoder extends Decoder {
   }
 
   /**
+   * Returns the total number of bytes remaining that can be read from this
+   * decoder (including any buffered bytes), or {@code -1} if the total is
+   * unknown.
+   * <p>
+   * Byte-array-backed decoders return an exact count. InputStream-backed decoders
+   * return an exact count only when the wrapped stream can report one.
+   * <p>
+   * {@link DirectBinaryDecoder} always returns {@code -1}.
+   */
+  @Override
+  public int remainingBytes() {
+    return source != null ? source.remainingBytes() : -1;
+  }
+
+  /**
    * Ensures that buf[pos + num - 1] is not out of the buffer array bounds.
    * However, buf[pos + num -1] may be >= limit if there is not enough data left
    * in the source to fill the array with num bytes.
-   * <p/>
+   * <p>
    * This method allows readers to read ahead by num bytes safely without checking
    * for EOF at each byte. However, readers must ensure that their reads are valid
    * by checking that their read did not advance past the limit before adjusting
    * pos.
-   * <p/>
+   * <p>
    * num must be less than the buffer size and greater than 0
    */
   private void ensureBounds(int num) throws IOException {
@@ -527,6 +568,27 @@ public class BinaryDecoder extends Decoder {
       source.compactAndFill(buf, pos, minPos, remaining);
       if (pos >= limit)
         throw new EOFException();
+    }
+  }
+
+  /**
+   * Validates that the source has at least {@code length} bytes remaining before
+   * proceeding. Throws early if the declared length is inconsistent with the
+   * available data.
+   * <p>
+   * This check is only applied when the decoder knows the exact remaining byte
+   * count.
+   *
+   * @param length the number of bytes expected to be available
+   * @throws EOFException if the source is known to have fewer bytes remaining
+   */
+  private void ensureAvailableBytes(int length) throws EOFException {
+    if (source != null && length > 0) {
+      int remaining = source.remainingBytes();
+      if (remaining >= 0 && length > remaining) {
+        throw new EOFException(
+            "Attempted to read " + length + " bytes, but only " + remaining + " bytes are available");
+      }
     }
   }
 
@@ -626,16 +688,16 @@ public class BinaryDecoder extends Decoder {
    * InputStream's API is a barrier to performance due to several quirks:
    * InputStream does not in general require that as many bytes as possible have
    * been read when filling a buffer.
-   * <p/>
+   * <p>
    * InputStream's terminating conditions for a read are two-fold: EOFException
    * and '-1' on the return from read(). Implementations are supposed to return
    * '-1' on EOF but often do not. The extra terminating conditions cause extra
    * conditionals on both sides of the API, and slow performance significantly.
-   * <p/>
+   * <p>
    * ByteSource implementations provide read() and skip() variants that have
    * stronger guarantees than InputStream, freeing client code to be simplified
    * and faster.
-   * <p/>
+   * <p>
    * {@link #skipSourceBytes} and {@link #readRaw} are guaranteed to have read or
    * skipped as many bytes as possible, or throw EOFException.
    * {@link #trySkipBytes} and {@link #tryReadRaw} are guaranteed to attempt to
@@ -645,7 +707,7 @@ public class BinaryDecoder extends Decoder {
    * also be detected by a client if an EOFException is thrown from
    * {@link #skipSourceBytes} or {@link #readRaw}, or if {@link #trySkipBytes} or
    * {@link #tryReadRaw} return 0;
-   * <p/>
+   * <p>
    * A ByteSource also implements the InputStream contract for use by APIs that
    * require it. The InputStream interface must take into account buffering in any
    * decoder that this ByteSource is attached to. The other methods do not account
@@ -663,6 +725,12 @@ public class BinaryDecoder extends Decoder {
     }
 
     abstract boolean isEof();
+
+    /**
+     * Returns the total number of bytes remaining that can be read from this source
+     * (including any buffered bytes), or {@code -1} if the total is unknown.
+     */
+    protected abstract int remainingBytes();
 
     protected void attach(int bufferSize, BinaryDecoder decoder) {
       decoder.buf = new byte[bufferSize];
@@ -711,7 +779,7 @@ public class BinaryDecoder extends Decoder {
      * Attempts to copy up to <i>len</i> bytes from the source into data, starting
      * at index <i>off</i>. Returns the actual number of bytes copied which may be
      * between 0 and <i>len</i>.
-     * <p/>
+     * <p>
      * This method must attempt to read as much as possible from the source. Returns
      * 0 when at the end of stream/channel/file/etc.
      *
@@ -792,7 +860,7 @@ public class BinaryDecoder extends Decoder {
   }
 
   private static class InputStreamByteSource extends ByteSource {
-    private InputStream in;
+    private final InputStream in;
     protected boolean isEof = false;
 
     private InputStreamByteSource(InputStream in) {
@@ -911,6 +979,20 @@ public class BinaryDecoder extends Decoder {
     }
 
     @Override
+    protected int remainingBytes() {
+      int buffered = ba.getLim() - ba.getPos();
+      try {
+        if (in.getClass() == ByteArrayInputStream.class || in.getClass() == ByteBufferInputStream.class) {
+          long total = (long) buffered + in.available();
+          return (int) Math.min(total, Integer.MAX_VALUE);
+        }
+      } catch (IOException e) {
+        return -1;
+      }
+      return -1;
+    }
+
+    @Override
     public void close() throws IOException {
       in.close();
     }
@@ -922,7 +1004,7 @@ public class BinaryDecoder extends Decoder {
    */
   private static class ByteArrayByteSource extends ByteSource {
     private static final int MIN_SIZE = 16;
-    private byte[] data;
+    private final byte[] data;
     private int position;
     private int max;
     private boolean compacted = false;
@@ -962,7 +1044,7 @@ public class BinaryDecoder extends Decoder {
     }
 
     @Override
-    protected long trySkipBytes(long length) throws IOException {
+    protected long trySkipBytes(long length) {
       // the buffer is shared, so this should return 0
       max = ba.getLim();
       position = ba.getPos();
@@ -987,13 +1069,13 @@ public class BinaryDecoder extends Decoder {
     }
 
     @Override
-    protected int tryReadRaw(byte[] data, int off, int len) throws IOException {
+    protected int tryReadRaw(byte[] data, int off, int len) {
       // the buffer is shared, nothing to read
       return 0;
     }
 
     @Override
-    protected void compactAndFill(byte[] buf, int pos, int minPos, int remaining) throws IOException {
+    protected void compactAndFill(byte[] buf, int pos, int minPos, int remaining) {
       // this implementation does not want to mutate the array passed in,
       // so it makes a new tiny buffer unless it has been compacted once before
       if (!compacted) {
@@ -1027,6 +1109,11 @@ public class BinaryDecoder extends Decoder {
     public boolean isEof() {
       int remaining = ba.getLim() - ba.getPos();
       return (remaining == 0);
+    }
+
+    @Override
+    protected int remainingBytes() {
+      return ba.getLim() - ba.getPos();
     }
   }
 }

@@ -28,7 +28,7 @@ import org.apache.avro.util.ByteBufferInputStream;
 
 /**
  * A non-buffering version of {@link BinaryDecoder}.
- * <p/>
+ * <p>
  * This implementation will not read-ahead from the provided InputStream beyond
  * the minimum required to service the API requests.
  *
@@ -190,7 +190,7 @@ class DirectBinaryDecoder extends BinaryDecoder {
   }
 
   @Override
-  public boolean isEnd() throws IOException {
+  public boolean isEnd() {
     throw new UnsupportedOperationException();
   }
 }

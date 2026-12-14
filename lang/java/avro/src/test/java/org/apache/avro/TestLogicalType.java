@@ -190,7 +190,7 @@ public class TestLogicalType {
   void fixedDecimalToFromJson() {
     Schema schema = Schema.createFixed("aDecimal", null, null, 4);
     LogicalTypes.decimal(9, 2).addToSchema(schema);
-    Schema parsed = new Schema.Parser().parse(schema.toString(true));
+    Schema parsed = SchemaParser.parseSingle(schema.toString(true));
     assertEquals(schema, parsed, "Constructed and parsed schemas should match");
   }
 
@@ -198,7 +198,7 @@ public class TestLogicalType {
   void bytesDecimalToFromJson() {
     Schema schema = Schema.create(Schema.Type.BYTES);
     LogicalTypes.decimal(9, 2).addToSchema(schema);
-    Schema parsed = new Schema.Parser().parse(schema.toString(true));
+    Schema parsed = SchemaParser.parseSingle(schema.toString(true));
     assertEquals(schema, parsed, "Constructed and parsed schemas should match");
   }
 
@@ -215,7 +215,7 @@ public class TestLogicalType {
   @Test
   void durationExtendsFixed12() {
     Schema durationSchema = LogicalTypes.duration().addToSchema(Schema.createFixed("f", null, null, 12));
-    assertEquals(LogicalTypes.duration(), durationSchema.getLogicalType());
+    assertEquals(LogicalTypes.duration(), LogicalTypes.fromSchema(durationSchema));
 
     assertThrows("Duration requires a fixed(12)", IllegalArgumentException.class,
         "Duration can only be used with an underlying fixed type of size 12.",

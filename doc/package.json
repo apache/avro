@@ -1,7 +1,7 @@
 {
   "devDependencies": {
-    "autoprefixer": "^10.4.21",
-    "postcss": "^8.5.3",
-    "postcss-cli": "^11.0.1"
+    "autoprefixer": "^10.7.1",
+    "postcss": "^8.5.34",
+    "postcss-cli": "^12.0.0"
   }
 }

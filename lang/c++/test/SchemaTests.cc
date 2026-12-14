@@ -333,6 +333,7 @@ const char *roundTripSchemas[] = {
     R"({"type":"long","logicalType":"local-timestamp-nanos"})",
     R"({"type":"fixed","name":"test","size":12,"logicalType":"duration"})",
     R"({"type":"string","logicalType":"uuid"})",
+    R"({"type":"fixed","name":"test","size":16,"logicalType":"uuid"})",
 
     // namespace with '$' in it.
     R"({
@@ -393,7 +394,9 @@ const char *malformedLogicalTypes[] = {
     // and scale is integrated in bytes.
     R"({"type":"bytes","logicalType": "big-decimal","precision": 9})",
     R"({"type":"bytes","logicalType": "big-decimal","scale": 2})",
-    R"({"type":"bytes","logicalType": "big-decimal","precision": 9,"scale": 2})"};
+    R"({"type":"bytes","logicalType": "big-decimal","precision": 9,"scale": 2})",
+    R"({"type":"fixed","logicalType":"uuid","size":12,"name":"invalid_uuid_size"})",
+};
 const char *schemasToCompact[] = {
     // Schema without any whitespace
     R"({"type":"record","name":"Test","fields":[]})",
@@ -403,7 +406,7 @@ const char *schemasToCompact[] = {
 
     // Schema with whitespaces both inside and outside of field names/values.
     "{\"type\":   \"record\",  \"name\":               \"ComplexInteger\"\n, "
-    "\"doc\": \"record_doc °C \u00f8 \x1f \\n \n \t\", "
+    "\"doc\": \"record_doc °C \u00f8 \x1f \\f \f \\n \n \t\", "
     "\"fields\": ["
     "{\"name\":   \"re1\", \"type\":               \"long\", "
     "\"doc\":   \"A \\\"quoted doc\\\"\"      },                 "
@@ -415,7 +418,7 @@ const char *compactSchemas[] = {
     R"({"type":"record","name":"Test","fields":[]})",
     R"({"type":"record","name":"Test","fields":[]})",
     "{\"type\":\"record\",\"name\":\"ComplexInteger\","
-    "\"doc\":\"record_doc °C \u00f8 \\u001f \\n \\n \\t\","
+    "\"doc\":\"record_doc °C \u00f8 \\u001f \\f \\f \\n \\n \\t\","
     "\"fields\":["
     "{\"name\":\"re1\",\"type\":\"long\",\"doc\":\"A \\\"quoted doc\\\"\"},"
     "{\"name\":\"re2\",\"type\":\"long\",\"doc\":\"extra slashes\\\\\\\\\"}"
@@ -479,6 +482,15 @@ static void testCompactSchemas() {
     }
 }
 
+static void testFormFeedInStringDefault() {
+    const char *schema = R"({"type":"record","name":"FormFeedDefault","fields":[{"name":"text","type":"string","default":"before\fafter \\f"}]})";
+    const auto serialized = compileJsonSchemaFromString(schema).toJson(false);
+    BOOST_CHECK_EQUAL(serialized, schema);
+
+    const auto reparsed = compileJsonSchemaFromString(serialized);
+    BOOST_CHECK_EQUAL(reparsed.root()->defaultValueAt(0).value<std::string>(), "before\fafter \\f");
+}
+
 static void testLogicalTypes() {
     const char *bytesBigDecimalType = R"({
         "type": "bytes",
@@ -508,7 +520,8 @@ static void testLogicalTypes() {
     const char *localTimestampMicrosType = R"({"type": "long", "logicalType": "local-timestamp-micros"})";
     const char *localTimestampNanosType = R"({"type": "long", "logicalType": "local-timestamp-nanos"})";
     const char *durationType = R"({"type": "fixed","size": 12,"name": "durationType","logicalType": "duration"})";
-    const char *uuidType = R"({"type": "string","logicalType": "uuid"})";
+    const char *uuidStringType = R"({"type": "string","logicalType": "uuid"})";
+    const char *uuidFixedType = R"({"type": "fixed", "size": 16, "name": "uuidFixedType", "logicalType": "uuid"})";
     // AVRO-2923 Union with LogicalType
     const char *unionType = R"([{"type":"string", "logicalType":"uuid"},"null"]})";
     {
@@ -631,9 +644,19 @@ static void testLogicalTypes() {
         BOOST_CHECK(datum.logicalType().type() == LogicalType::DURATION);
     }
     {
-        BOOST_TEST_CHECKPOINT(uuidType);
-        ValidSchema schema = compileJsonSchemaFromString(uuidType);
+        BOOST_TEST_CHECKPOINT(uuidStringType);
+        ValidSchema schema = compileJsonSchemaFromString(uuidStringType);
         BOOST_CHECK(schema.root()->type() == AVRO_STRING);
+        LogicalType logicalType = schema.root()->logicalType();
+        BOOST_CHECK(logicalType.type() == LogicalType::UUID);
+        GenericDatum datum(schema);
+        BOOST_CHECK(datum.logicalType().type() == LogicalType::UUID);
+    }
+    {
+        BOOST_TEST_CHECKPOINT(uuidFixedType);
+        ValidSchema schema = compileJsonSchemaFromString(uuidFixedType);
+        BOOST_CHECK(schema.root()->type() == AVRO_FIXED);
+        BOOST_CHECK(schema.root()->fixedSize() == 16);
         LogicalType logicalType = schema.root()->logicalType();
         BOOST_CHECK(logicalType.type() == LogicalType::UUID);
         GenericDatum datum(schema);
@@ -876,6 +899,30 @@ static void testCustomAttributesJson2Schema2Json() {
     BOOST_CHECK_EQUAL(removeWhitespaceFromSchema(json), removeWhitespaceFromSchema(schema));
 }
 
+static void testPrimitiveCustomAttributesJsonRoundTrip() {
+    const std::vector<std::string> schemas = {
+        R"({
+            "type": "long",
+            "logicalType": "timestamp-micros",
+            "adjust-to-utc": true
+        })",
+        R"({
+            "type": "long",
+            "custom-property": "value"
+        })",
+    };
+
+    // Iceberg relies on adjust-to-utc to distinguish timestamp from timestamptz.
+    // Primitive schema properties must also round-trip without a logical type.
+    for (const auto &schema : schemas) {
+        ValidSchema compiledSchema = compileJsonSchemaFromString(schema);
+        BOOST_REQUIRE_EQUAL(compiledSchema.root()->customAttributes(), 1);
+
+        std::string json = compiledSchema.toJson();
+        BOOST_CHECK_EQUAL(removeWhitespaceFromSchema(json), removeWhitespaceFromSchema(schema));
+    }
+}
+
 static void testCustomAttributesSchema2Json2Schema() {
     const std::string expected = R"({
         "type": "record",
@@ -933,10 +980,12 @@ init_unit_test_suite(int /*argc*/, char * /*argv*/[]) {
     ADD_PARAM_TEST(ts, avro::schema::testMalformedLogicalTypes,
                    avro::schema::malformedLogicalTypes);
     ts->add(BOOST_TEST_CASE(&avro::schema::testCompactSchemas));
+    ts->add(BOOST_TEST_CASE(&avro::schema::testFormFeedInStringDefault));
     ts->add(BOOST_TEST_CASE(&avro::schema::testCustomLogicalType));
     ts->add(BOOST_TEST_CASE(&avro::schema::testParseCustomAttributes));
     ts->add(BOOST_TEST_CASE(&avro::schema::testAddCustomAttributes));
     ts->add(BOOST_TEST_CASE(&avro::schema::testCustomAttributesJson2Schema2Json));
+    ts->add(BOOST_TEST_CASE(&avro::schema::testPrimitiveCustomAttributesJsonRoundTrip));
     ts->add(BOOST_TEST_CASE(&avro::schema::testCustomAttributesSchema2Json2Schema));
     return ts;
 }

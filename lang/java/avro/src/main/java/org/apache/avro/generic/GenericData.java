@@ -88,7 +88,7 @@ public class GenericData {
   /** Used to specify the Java type for a string schema. */
   public enum StringType {
     CharSequence, String, Utf8
-  };
+  }
 
   public static final String STRING_PROP = "avro.java.string";
   protected static final String STRING_TYPE_STRING = "String";
@@ -138,9 +138,9 @@ public class GenericData {
     }
   }
 
-  private Map<String, Conversion<?>> conversions = new HashMap<>();
+  private final Map<String, Conversion<?>> conversions = new HashMap<>();
 
-  private Map<Class<?>, Map<String, Conversion<?>>> conversionsByClass = new IdentityHashMap<>();
+  private final Map<Class<?>, Map<String, Conversion<?>>> conversionsByClass = new IdentityHashMap<>();
 
   public Collection<Conversion<?>> getConversions() {
     return conversions.values();
@@ -185,6 +185,9 @@ public class GenericData {
    */
   @SuppressWarnings("unchecked")
   public <T> Conversion<T> getConversionByClass(Class<T> datumClass, LogicalType logicalType) {
+    if (logicalType == null) {
+      return null;
+    }
     Map<String, Conversion<?>> conversions = conversionsByClass.get(datumClass);
     if (conversions != null) {
       return (Conversion<T>) conversions.get(logicalType.getName());
@@ -207,7 +210,7 @@ public class GenericData {
   }
 
   public static final String FAST_READER_PROP = "org.apache.avro.fastread";
-  private boolean fastReaderEnabled = "true".equalsIgnoreCase(System.getProperty(FAST_READER_PROP));
+  private boolean fastReaderEnabled = "true".equalsIgnoreCase(System.getProperty(FAST_READER_PROP, "true"));
   private FastReaderBuilder fastReaderBuilder = null;
 
   public GenericData setFastReaderEnabled(boolean flag) {
@@ -355,7 +358,7 @@ public class GenericData {
       if (!(o instanceof Collection)) {
         return false;
       }
-      return GenericData.get().compare(this, o, this.getSchema()) == 0;
+      return GenericData.get().compare(this, o, this.getSchema(), true) == 0;
     }
 
     @Override
@@ -365,7 +368,7 @@ public class GenericData {
 
     @Override
     public Iterator<T> iterator() {
-      return new Iterator<T>() {
+      return new Iterator<>() {
         private int position = 0;
 
         @Override
@@ -546,14 +549,14 @@ public class GenericData {
 
     @Override
     public int compareTo(Fixed that) {
-      return Arrays.compare(this.bytes, 0, this.bytes.length, that.bytes, 0, that.bytes.length);
+      return BinaryData.compareBytes(this.bytes, 0, this.bytes.length, that.bytes, 0, that.bytes.length);
     }
   }
 
   /** Default implementation of {@link GenericEnumSymbol}. */
   public static class EnumSymbol implements GenericEnumSymbol<EnumSymbol> {
-    private Schema schema;
-    private String symbol;
+    private final Schema schema;
+    private final String symbol;
 
     public EnumSymbol(Schema schema, String symbol) {
       this.schema = schema;
@@ -1260,9 +1263,7 @@ public class GenericData {
           }
         }
       }
-    } catch (ClassCastException unused) {
-      return 1;
-    } catch (NullPointerException unused) {
+    } catch (ClassCastException | NullPointerException unused) {
       return 1;
     }
 
@@ -1314,9 +1315,9 @@ public class GenericData {
     case NULL:
       return 0;
     case STRING:
-      Utf8 u1 = o1 instanceof Utf8 ? (Utf8) o1 : new Utf8(o1.toString());
-      Utf8 u2 = o2 instanceof Utf8 ? (Utf8) o2 : new Utf8(o2.toString());
-      return u1.compareTo(u2);
+      CharSequence cs1 = o1 instanceof CharSequence ? (CharSequence) o1 : o1.toString();
+      CharSequence cs2 = o2 instanceof CharSequence ? (CharSequence) o2 : o2.toString();
+      return Utf8.compareSequences(cs1, cs2);
     default:
       return ((Comparable) o1).compareTo(o2);
     }

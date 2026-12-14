@@ -180,7 +180,7 @@ namespace Avro.File.XZ
                 LeaveOpen = true
             };
 
-            XZThreadedCompressOptions threadOpts = new XZThreadedCompressOptions
+            XZParallelCompressOptions threadOpts = new XZParallelCompressOptions
             {
                 Threads = Threads,
             };

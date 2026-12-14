@@ -40,14 +40,14 @@ import com.fasterxml.jackson.databind.util.TokenBuffer;
 
 /**
  * A {@link Decoder} for Avro's JSON data encoding.
- * </p>
+ * <p>
  * Construct using {@link DecoderFactory}.
- * </p>
+ * <p>
  * JsonDecoder is not thread-safe.
  */
 public class JsonDecoder extends ParsingDecoder implements Parser.ActionHandler {
   private JsonParser in;
-  private static JsonFactory jsonFactory = new JsonFactory();
+  private static final JsonFactory JSON_FACTORY = new JsonFactory();
   Stack<ReorderBuffer> reorderBuffers = new Stack<>();
   ReorderBuffer currentReorderBuffer;
 
@@ -81,9 +81,9 @@ public class JsonDecoder extends ParsingDecoder implements Parser.ActionHandler 
 
   /**
    * Reconfigures this JsonDecoder to use the InputStream provided.
-   * <p/>
+   * <p>
    * If the InputStream provided is null, a NullPointerException is thrown.
-   * <p/>
+   * <p>
    * Otherwise, this JsonDecoder will reset its state and then reconfigure its
    * input.
    *
@@ -97,16 +97,16 @@ public class JsonDecoder extends ParsingDecoder implements Parser.ActionHandler 
     parser.reset();
     reorderBuffers.clear();
     currentReorderBuffer = null;
-    this.in = jsonFactory.createParser(in);
+    this.in = JSON_FACTORY.createParser(in);
     this.in.nextToken();
     return this;
   }
 
   /**
    * Reconfigures this JsonDecoder to use the String provided for input.
-   * <p/>
+   * <p>
    * If the String provided is null, a NullPointerException is thrown.
-   * <p/>
+   * <p>
    * Otherwise, this JsonDecoder will reset its state and then reconfigure its
    * input.
    *
@@ -199,6 +199,19 @@ public class JsonDecoder extends ParsingDecoder implements Parser.ActionHandler 
       float result = in.getFloatValue();
       in.nextToken();
       return result;
+    } else if (in.getCurrentToken() == JsonToken.VALUE_STRING) {
+      String stringValue = in.getText();
+      in.nextToken();
+      if (isNaNString(stringValue)) {
+        return Float.NaN;
+      }
+      if (isNegativeInfinityString(stringValue)) {
+        return Float.NEGATIVE_INFINITY;
+      }
+      if (isPositiveInfinityString(stringValue)) {
+        return Float.POSITIVE_INFINITY;
+      }
+      throw error("float");
     } else {
       throw error("float");
     }
@@ -211,9 +224,40 @@ public class JsonDecoder extends ParsingDecoder implements Parser.ActionHandler 
       double result = in.getDoubleValue();
       in.nextToken();
       return result;
+    } else if (in.getCurrentToken() == JsonToken.VALUE_STRING) {
+      String stringValue = in.getText();
+      in.nextToken();
+      if (isNaNString(stringValue)) {
+        return Double.NaN;
+      }
+      if (isNegativeInfinityString(stringValue)) {
+        return Double.NEGATIVE_INFINITY;
+      }
+      if (isPositiveInfinityString(stringValue)) {
+        return Double.POSITIVE_INFINITY;
+      }
+      throw error("double");
     } else {
       throw error("double");
     }
+  }
+
+  // check whether the given string represents an IEEE 754 'NaN' string value as
+  // serialized by Jackson
+  private static boolean isNaNString(String value) {
+    return "NaN".equals(value);
+  }
+
+  // check whether the given string represents an IEEE 754 'Infinity' string value
+  // as serialized by Jackson
+  private static boolean isPositiveInfinityString(String value) {
+    return "Infinity".equals(value) || "INF".equals(value);
+  }
+
+  // check whether the given string represents an IEEE 754 '-Infinity' string
+  // value as serialized by Jackson
+  private static boolean isNegativeInfinityString(String value) {
+    return "-Infinity".equals(value) || "-INF".equals(value);
   }
 
   @Override
@@ -268,8 +312,7 @@ public class JsonDecoder extends ParsingDecoder implements Parser.ActionHandler 
   }
 
   private byte[] readByteArray() throws IOException {
-    byte[] result = in.getText().getBytes(StandardCharsets.ISO_8859_1);
-    return result;
+    return in.getText().getBytes(StandardCharsets.ISO_8859_1);
   }
 
   @Override

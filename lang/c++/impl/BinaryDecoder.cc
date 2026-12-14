@@ -19,6 +19,9 @@
 #include "Decoder.hh"
 #include "Exception.hh"
 #include "Zigzag.hh"
+#include <algorithm>
+#include <array>
+#include <bit>
 #include <memory>
 
 namespace avro {
@@ -90,15 +93,21 @@ int64_t BinaryDecoder::decodeLong() {
 }
 
 float BinaryDecoder::decodeFloat() {
-    float result;
-    in_.readBytes(reinterpret_cast<uint8_t *>(&result), sizeof(float));
-    return result;
+    std::array<uint8_t, 4> bytes;
+    in_.readBytes(bytes.data(), bytes.size());
+    if constexpr (std::endian::native == std::endian::big) {
+        std::reverse(bytes.begin(), bytes.end());
+    }
+    return std::bit_cast<float>(bytes);
 }
 
 double BinaryDecoder::decodeDouble() {
-    double result;
-    in_.readBytes(reinterpret_cast<uint8_t *>(&result), sizeof(double));
-    return result;
+    std::array<uint8_t, 8> bytes;
+    in_.readBytes(bytes.data(), bytes.size());
+    if constexpr (std::endian::native == std::endian::big) {
+        std::reverse(bytes.begin(), bytes.end());
+    }
+    return std::bit_cast<double>(bytes);
 }
 
 size_t BinaryDecoder::doDecodeLength() {
@@ -164,13 +173,13 @@ size_t BinaryDecoder::doDecodeItemCount() {
     auto result = doDecodeLong();
     if (result < 0) {
         doDecodeLong();
-        return static_cast<size_t>(-result);
+        return static_cast<size_t>(-(result + 1)) + 1;
     }
     return static_cast<size_t>(result);
 }
 
 size_t BinaryDecoder::arrayNext() {
-    return static_cast<size_t>(doDecodeLong());
+    return doDecodeItemCount();
 }
 
 size_t BinaryDecoder::skipArray() {

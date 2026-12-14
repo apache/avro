@@ -41,16 +41,16 @@ import com.fasterxml.jackson.core.util.MinimalPrettyPrinter;
 
 /**
  * An {@link Encoder} for Avro's JSON data encoding.
- * </p>
+ * <p>
  * Construct using {@link EncoderFactory}.
- * </p>
+ * <p>
  * JsonEncoder buffers output, and data may not appear on the output until
  * {@link Encoder#flush()} is called.
- * </p>
+ * <p>
  * JsonEncoder is not thread-safe.
  */
 public class JsonEncoder extends ParsingEncoder implements Parser.ActionHandler {
-  private static final String LINE_SEPARATOR = System.getProperty("line.separator");
+  private static final String LINE_SEPARATOR = System.lineSeparator();
   final Parser parser;
   private JsonGenerator out;
   private boolean includeNamespace = true;
@@ -88,7 +88,7 @@ public class JsonEncoder extends ParsingEncoder implements Parser.ActionHandler 
   enum JsonOptions {
     Pretty,
 
-    // Prevent underlying outputstream to be flush for optimisation purpose.
+    // Prevent underlying OutputStream to be flush for optimisation purpose.
     NoFlushStream
   }
 
@@ -98,7 +98,7 @@ public class JsonEncoder extends ParsingEncoder implements Parser.ActionHandler 
     Objects.requireNonNull(out, "OutputStream cannot be null");
     JsonGenerator g = new JsonFactory().createGenerator(out, JsonEncoding.UTF8);
     if (options.contains(JsonOptions.NoFlushStream)) {
-      g = g.configure(JsonGenerator.Feature.FLUSH_PASSED_TO_STREAM, false);
+      g.configure(JsonGenerator.Feature.FLUSH_PASSED_TO_STREAM, false);
     }
     final PrettyPrinter pp;
     if (options.contains(JsonOptions.Pretty)) {
@@ -120,9 +120,9 @@ public class JsonEncoder extends ParsingEncoder implements Parser.ActionHandler 
 
   /**
    * Reconfigures this JsonEncoder to use the output stream provided.
-   * <p/>
+   * <p>
    * If the OutputStream provided is null, a NullPointerException is thrown.
-   * <p/>
+   * <p>
    * Otherwise, this JsonEncoder will flush its current output and then
    * reconfigure its output to use a default UTF8 JsonGenerator that writes to the
    * provided OutputStream.
@@ -138,9 +138,9 @@ public class JsonEncoder extends ParsingEncoder implements Parser.ActionHandler 
 
   /**
    * Reconfigures this JsonEncoder to use the output stream provided.
-   * <p/>
+   * <p>
    * If the OutputStream provided is null, a NullPointerException is thrown.
-   * <p/>
+   * <p>
    * Otherwise, this JsonEncoder will flush its current output and then
    * reconfigure its output to use a default UTF8 JsonGenerator that writes to the
    * provided OutputStream.
@@ -161,24 +161,22 @@ public class JsonEncoder extends ParsingEncoder implements Parser.ActionHandler 
 
   /**
    * Reconfigures this JsonEncoder to output to the JsonGenerator provided.
-   * <p/>
+   * <p>
    * If the JsonGenerator provided is null, a NullPointerException is thrown.
-   * <p/>
+   * <p>
    * Otherwise, this JsonEncoder will flush its current output and then
    * reconfigure its output to use the provided JsonGenerator.
    *
    * @param generator The JsonGenerator to direct output to. Cannot be null.
    * @throws IOException
    * @throws NullPointerException if {@code generator} is {@code null}
-   * @return this JsonEncoder
    */
-  private JsonEncoder configure(JsonGenerator generator) throws IOException {
+  private void configure(JsonGenerator generator) throws IOException {
     Objects.requireNonNull(generator, "JsonGenerator cannot be null");
     if (null != parser) {
       flush();
     }
     this.out = generator;
-    return this;
   }
 
   @Override
@@ -208,7 +206,7 @@ public class JsonEncoder extends ParsingEncoder implements Parser.ActionHandler 
   @Override
   public void writeFloat(float f) throws IOException {
     parser.advance(Symbol.FLOAT);
-    out.writeNumber(f + 0d);
+    out.writeNumber(f);
   }
 
   @Override

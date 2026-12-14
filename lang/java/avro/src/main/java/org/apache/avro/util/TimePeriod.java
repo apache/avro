@@ -42,18 +42,18 @@ import static java.util.Objects.requireNonNull;
  * <p>
  * A temporal amount to model an {@link org.apache.avro.LogicalTypes.Duration
  * Avro duration} (the logical type).
- * </p>
+ * <p>
  *
  * <p>
  * It consists of a number of months, days and milliseconds, all modelled as an
  * unsigned integer.
- * </p>
+ * <p>
  *
  * <p>
  * Compared to {@link Period java.time.Period}, this class has a smaller range
  * ('only' supporting a little less than 358 million years), and cannot support
- * negative time periods.
- * </p>
+ * negative periods.
+ * <p>
  *
  * <p>
  * Compared to {@link Duration java.time.Duration}, this class has less
@@ -61,11 +61,11 @@ import static java.util.Objects.requireNonNull;
  * durations, and has a much smaller range. Where {@code java.time.Duration}
  * supports fixed ranges up to about 68 years, {@code TimePeriod} can only
  * handle about 49 days.
- * </p>
+ * <p>
  *
  * <p>
  * Comparison with the regular {@code java.time} classes:
- * </p>
+ * <p>
  *
  * <table>
  * <tr>
@@ -82,9 +82,9 @@ import static java.util.Objects.requireNonNull;
  * </tr>
  * <tr>
  * <td>Time range (approx.)</td>
- * <td>0 - 49 days</td>
+ * <td>0 &endash; 49 days</td>
  * <td>unsupported</td>
- * <td>-68 - 68 years</td>
+ * <td>-68 &endash; 68 years</td>
  * </tr>
  * <tr>
  * <td>Date range (approx.)</td>
@@ -95,7 +95,7 @@ import static java.util.Objects.requireNonNull;
  * </table>
  *
  * @see <a href=
- *      "https://avro.apache.org/docs/1.11.1/specification/#duration">Avro 1.11
+ *      "https://avro.apache.org/docs/current/specification/#duration">Avro
  *      specification on duration</a>
  */
 public final class TimePeriod implements TemporalAmount, Serializable {

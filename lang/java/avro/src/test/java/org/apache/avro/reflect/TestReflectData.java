@@ -19,8 +19,10 @@
 package org.apache.avro.reflect;
 
 import org.apache.avro.AvroTypeException;
+import org.apache.avro.JsonSchemaParser;
 import org.apache.avro.Protocol;
 import org.apache.avro.Schema;
+import org.apache.avro.SchemaParser;
 import org.apache.avro.util.internal.JacksonUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledForJreRange;
@@ -37,9 +39,16 @@ import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.lessThan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 public class TestReflectData {
+  @Test
+  void getConversionByClassWithNullLogicalTypeReturnsNull() {
+    // BigDecimal has a conversion registered by default but a null logicalType
+    assertNull(ReflectData.get().getConversionByClass(java.math.BigDecimal.class, null));
+  }
+
   @Test
   @SuppressWarnings("unchecked")
   void weakSchemaCaching() throws Exception {
@@ -128,8 +137,7 @@ public class TestReflectData {
 
     final String schemaString = schema.toString(true);
 
-    Schema.Parser parser = new Schema.Parser();
-    Schema cloneSchema = parser.parse(schemaString);
+    Schema cloneSchema = SchemaParser.parseSingle(schemaString);
 
     Map testCases = JacksonUtils.objectToMap(meta);
 

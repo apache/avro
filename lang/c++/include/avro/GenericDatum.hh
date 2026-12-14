@@ -43,7 +43,7 @@ namespace avro {
  * \li Avro <tt>float</tt> maps to C++ <tt>float</tt>.
  * \li Avro <tt>double</tt> maps to C++ <tt>double</tt>.
  * \li Avro <tt>string</tt> maps to C++ <tt>std::string</tt>.
- * \li Avro <tt>bytes</tt> maps to C++ <tt>std::vector&lt;uint_t&gt;</tt>.
+ * \li Avro <tt>bytes</tt> maps to C++ <tt>std::vector&lt;uint8_t&gt;</tt>.
  * \li Avro <tt>fixed</tt> maps to C++ class <tt>GenericFixed</tt>.
  * \li Avro <tt>enum</tt> maps to C++ class <tt>GenericEnum</tt>.
  * \li Avro <tt>array</tt> maps to C++ class <tt>GenericArray</tt>.
@@ -537,14 +537,26 @@ inline LogicalType GenericDatum::logicalType() const {
 
 template<typename T>
 T &GenericDatum::value() {
-    return (type_ == AVRO_UNION) ? std::any_cast<GenericUnion>(&value_)->datum().value<T>()
-                                 : *std::any_cast<T>(&value_);
+    if (type_ == AVRO_UNION) {
+        return std::any_cast<GenericUnion>(&value_)->datum().value<T>();
+    }
+    T *ptr = std::any_cast<T>(&value_);
+    if (ptr == nullptr) {
+        throw Exception("Invalid type. Requested C++ type does not match the datum type {}", toString(type_));
+    }
+    return *ptr;
 }
 
 template<typename T>
 const T &GenericDatum::value() const {
-    return (type_ == AVRO_UNION) ? std::any_cast<GenericUnion>(&value_)->datum().value<T>()
-                                 : *std::any_cast<T>(&value_);
+    if (type_ == AVRO_UNION) {
+        return std::any_cast<GenericUnion>(&value_)->datum().value<T>();
+    }
+    const T *ptr = std::any_cast<T>(&value_);
+    if (ptr == nullptr) {
+        throw Exception("Invalid type. Requested C++ type does not match the datum type {}", toString(type_));
+    }
+    return *ptr;
 }
 
 inline size_t GenericDatum::unionBranch() const {

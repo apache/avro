@@ -26,7 +26,7 @@ import java.util.ServiceLoader;
  * <p>
  * Schema formats have a name, and optionally a variant (all lowercase). The
  * Avro library supports a few formats out of the box:
- * </p>
+ * <p>
  *
  * <dl>
  *
@@ -55,8 +55,11 @@ import java.util.ServiceLoader;
  *
  * <p>
  * Additional formats can be defined by implementing
- * {@link SchemaFormatterFactory}.
- * </p>
+ * {@link SchemaFormatterFactory}. They are located using a
+ * {@link java.util.ServiceLoader}, which loads them using the context
+ * ClassLoader when available, or the application ClassLoader when not. See the
+ * {@code ServiceLoader} class for more detailsπ.
+ * <p>
  *
  * @see <a href=
  *      "https://avro.apache.org/docs/current/specification/#schema-declaration">Specification:
@@ -66,6 +69,7 @@ import java.util.ServiceLoader;
  *      Parsing Canonical Form for Schemas</a>
  * @see <a href="https://avro.apache.org/docs/current/idl-language/">IDL
  *      Language</a>
+ * @see java.util.ServiceLoader
  */
 public interface SchemaFormatter {
   /**

@@ -18,6 +18,7 @@
 
 package org.apache.avro.mapreduce;
 
+import org.apache.avro.JsonSchemaParser;
 import org.apache.avro.Schema;
 import org.apache.avro.generic.GenericData;
 import org.apache.avro.hadoop.io.AvroKeyComparator;
@@ -34,7 +35,7 @@ import org.apache.hadoop.mapreduce.Job;
  * When using Avro data as MapReduce keys and values, data must be wrapped in a
  * suitable AvroWrapper implementation. MapReduce keys must be wrapped in an
  * AvroKey object, and MapReduce values must be wrapped in an AvroValue object.
- * </p>
+ * <p>
  *
  * <p>
  * Suppose you would like to write a line count mapper that reads from a text
@@ -45,7 +46,7 @@ import org.apache.hadoop.mapreduce.Job;
  * the <code>setMapOutputKeySchema()</code> and
  * <code>setMapOutputValueSchema()</code> methods to set writer schemas for the
  * records you will generate.
- * </p>
+ * <p>
  */
 public final class AvroJob {
   /** Disable the constructor for this utility class. */
@@ -158,7 +159,7 @@ public final class AvroJob {
    */
   public static Schema getInputKeySchema(Configuration conf) {
     String schemaString = conf.get(CONF_INPUT_KEY_SCHEMA);
-    return schemaString != null ? new Schema.Parser().parse(schemaString) : null;
+    return schemaString != null ? JsonSchemaParser.parseInternal(schemaString) : null;
   }
 
   /**
@@ -169,7 +170,7 @@ public final class AvroJob {
    */
   public static Schema getInputValueSchema(Configuration conf) {
     String schemaString = conf.get(CONF_INPUT_VALUE_SCHEMA);
-    return schemaString != null ? new Schema.Parser().parse(schemaString) : null;
+    return schemaString != null ? JsonSchemaParser.parseInternal(schemaString) : null;
   }
 
   /**
@@ -200,7 +201,7 @@ public final class AvroJob {
    */
   public static Schema getOutputKeySchema(Configuration conf) {
     String schemaString = conf.get(CONF_OUTPUT_KEY_SCHEMA);
-    return schemaString != null ? new Schema.Parser().parse(schemaString) : null;
+    return schemaString != null ? JsonSchemaParser.parseInternal(schemaString) : null;
   }
 
   /**
@@ -211,6 +212,6 @@ public final class AvroJob {
    */
   public static Schema getOutputValueSchema(Configuration conf) {
     String schemaString = conf.get(CONF_OUTPUT_VALUE_SCHEMA);
-    return schemaString != null ? new Schema.Parser().parse(schemaString) : null;
+    return schemaString != null ? JsonSchemaParser.parseInternal(schemaString) : null;
   }
 }

@@ -280,9 +280,11 @@ class Responder:
         buffer_encoder = avro.io.BinaryEncoder(buffer_writer)
         error = None
         response_metadata = {}
+        handshake_end = 0
 
         try:
             remote_protocol = self.process_handshake(buffer_decoder, buffer_encoder)
+            handshake_end = buffer_writer.tell()
             # handshake failure
             if remote_protocol is None:
                 return buffer_writer.getvalue()
@@ -322,9 +324,11 @@ class Responder:
             else:
                 writers_schema = local_message.errors
                 self.write_error(writers_schema, error, buffer_encoder)
-        except schema.AvroException as e:
+        except avro.errors.AvroException as e:
             error = avro.errors.AvroRemoteException(str(e))
-            buffer_encoder = avro.io.BinaryEncoder(io.BytesIO())
+            # Keep the handshake response and replace anything written after it.
+            buffer_writer.seek(handshake_end)
+            buffer_writer.truncate()
             META_WRITER.write(response_metadata, buffer_encoder)
             buffer_encoder.write_boolean(True)
             self.write_error(SYSTEM_ERROR_SCHEMA, error, buffer_encoder)
@@ -405,14 +409,14 @@ class FramedReader:
                 return b"".join(message)
             while buffer.tell() < buffer_length:
                 chunk = self.reader.read(buffer_length - buffer.tell())
-                if chunk == "":
+                if chunk == b"":
                     raise avro.errors.ConnectionClosedException("Reader read 0 bytes.")
                 buffer.write(chunk)
             message.append(buffer.getvalue())
 
     def _read_buffer_length(self):
         read = self.reader.read(BUFFER_HEADER_LENGTH)
-        if read == "":
+        if read == b"":
             raise avro.errors.ConnectionClosedException("Reader read 0 bytes.")
         return BIG_ENDIAN_INT_STRUCT.unpack(read)[0]
 

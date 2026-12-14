@@ -23,6 +23,7 @@ import org.apache.avro.generic.GenericDatumWriter;
 import org.apache.avro.generic.GenericRecord;
 import org.apache.avro.io.BinaryDecoder;
 import org.apache.avro.io.BinaryEncoder;
+import org.apache.avro.io.DatumReader;
 import org.apache.avro.io.DecoderFactory;
 import org.apache.avro.io.EncoderFactory;
 
@@ -51,7 +52,7 @@ public class TestUnionError {
         + "                  \"fields\" : [ {\n" + "                    \"name\" : \"amount1\",\n"
         + "                    \"type\" : \"int\"\n" + "                  } ]\n" + "                } ]\n"
         + "              } ]\n" + "            }";
-    Schema writerSchema = new Schema.Parser().parse(writerSchemaJson);
+    Schema writerSchema = SchemaParser.parseSingle(writerSchemaJson);
 
     String readerSchemaJson = " {\n" + "              \"type\" : \"record\",\n" + "              \"name\" : \"C1\",\n"
         + "              \"fields\" : [ {\n" + "                \"name\" : \"c\",\n"
@@ -59,7 +60,7 @@ public class TestUnionError {
         + "                  \"name\" : \"A\",\n" + "                  \"fields\" : [ {\n"
         + "                    \"name\" : \"amount\",\n" + "                    \"type\" : \"int\"\n"
         + "                  } ]\n" + "                }, \"float\" ]\n" + "              } ]\n" + "            }";
-    Schema readerSchema = new Schema.Parser().parse(readerSchemaJson);
+    Schema readerSchema = SchemaParser.parseSingle(readerSchemaJson);
 
     List<Schema> unionSchemas = writerSchema.getField("c").schema().getTypes();
 
@@ -77,8 +78,10 @@ public class TestUnionError {
     InputStream ins = new ByteArrayInputStream(outs.toByteArray());
     BinaryDecoder decoder = DecoderFactory.get().binaryDecoder(ins, null);
 
-    GenericDatumReader<GenericRecord> datumReader = new GenericDatumReader<>(writerSchema, readerSchema);
+    GenericData data = new GenericData();
+    data.setFastReaderEnabled(false);
+    GenericDatumReader<GenericRecord> datumReader = new GenericDatumReader<>(writerSchema, readerSchema, data);
     AvroTypeException avroException = assertThrows(AvroTypeException.class, () -> datumReader.read(null, decoder));
-    assertEquals("Found B, expecting union[A, float]", avroException.getMessage());
+    assertEquals("Field \"c\" content mismatch: Found B, expecting union[A, float]", avroException.getMessage());
   }
 }

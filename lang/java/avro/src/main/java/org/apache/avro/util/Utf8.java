@@ -25,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
 import org.apache.avro.SystemLimitException;
+import org.apache.avro.io.BinaryData;
 
 /**
  * A Utf8 string. Unlike {@link String}, instances are mutable. This is more
@@ -195,7 +196,7 @@ public class Utf8 implements Comparable<Utf8>, CharSequence, Externalizable {
 
   @Override
   public int compareTo(Utf8 that) {
-    return Arrays.compare(this.bytes, 0, this.length, that.bytes, 0, that.length);
+    return BinaryData.compareBytes(this.bytes, 0, this.length, that.bytes, 0, that.length);
   }
 
   // CharSequence implementation
@@ -229,5 +230,29 @@ public class Utf8 implements Comparable<Utf8>, CharSequence, Externalizable {
   public void readExternal(ObjectInput in) throws IOException, ClassNotFoundException {
     setByteLength(in.readInt());
     in.readFully(bytes);
+  }
+
+  public static int compareSequences(CharSequence cs1, CharSequence cs2) {
+    if (cs1 == cs2) {
+      return 0;
+    }
+
+    if (cs1 == null || cs2 == null) {
+      return cs1 == null ? 1 : -1;
+    }
+
+    if (cs1.getClass() == cs2.getClass() && cs1 instanceof Comparable) {
+      return ((Comparable<Object>) cs1).compareTo(cs2);
+    }
+
+    for (int i = 0, len = Math.min(cs1.length(), cs2.length()); i < len; i++) {
+      char a = cs1.charAt(i);
+      char b = cs2.charAt(i);
+      if (a != b) {
+        return a - b;
+      }
+    }
+
+    return cs1.length() - cs2.length();
   }
 }

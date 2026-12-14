@@ -59,7 +59,7 @@ import org.apache.hadoop.mapred.JobConf;
  * <li>NullWritable</li>
  * <li>Text</li>
  * </ul>
- * </p>
+ * <p>
  */
 public class AvroDatumConverterFactory extends Configured {
   /**
@@ -199,7 +199,7 @@ public class AvroDatumConverterFactory extends Configured {
     /** {@inheritDoc} */
     @Override
     public ByteBuffer convert(BytesWritable input) {
-      return ByteBuffer.wrap(input.getBytes());
+      return ByteBuffer.wrap(input.getBytes(), 0, input.getLength());
     }
 
     /** {@inheritDoc} */
