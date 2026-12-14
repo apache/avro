@@ -97,9 +97,7 @@ module Avro
       def read_string
         # A string is encoded as a long followed by that many bytes of
         # UTF-8 encoded character data.
-        read_bytes.tap do |string|
-          string.force_encoding('UTF-8') if string.respond_to? :force_encoding
-        end
+        read_bytes&.force_encoding(Encoding::UTF_8)
       end
 
       def read(len)
@@ -264,7 +262,7 @@ module Avro
 
         # schema resolution: reader's schema is a union, writer's
         # schema is not
-        if writers_schema.type_sym != :union && readers_schema.type_sym == :union
+        if readers_schema.type_sym == :union && writers_schema.type_sym != :union
           rs = readers_schema.schemas.find{|s|
             self.class.match_schemas(writers_schema, s)
           }
@@ -376,15 +374,18 @@ module Avro
           end
         end
 
-        # fill in the default values
-        readers_fields_hash.each do |field_name, field|
-          next if read_record.key?(field_name)
+        # fill in the default values if any fields are missing.
+        # read_record keys are always reader field names, so equal size means no field is missing.
+        if read_record.size < readers_fields_hash.size
+          readers_fields_hash.each do |field_name, field|
+            next if read_record.key?(field_name)
 
-          if field.default?
-            field_val = read_default_value(field.type, field.default)
-            read_record[field.name] = field_val
-          else
-            raise AvroError, "Missing data for #{field.type} with no default"
+            if field.default?
+              field_val = read_default_value(field.type, field.default)
+              read_record[field.name] = field_val
+            else
+              raise AvroError, "Missing data for #{field.type} with no default"
+            end
           end
         end
 
