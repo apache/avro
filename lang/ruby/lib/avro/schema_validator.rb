@@ -41,12 +41,16 @@ module Avro
         self << "at #{path} #{message || yield}"
       end
 
-      def add_errors
-        errors.concat(yield)
-      end
-
       def failure?
         defined?(@errors) && errors.any?
+      end
+
+      def stop?
+        false
+      end
+
+      def collect_all_errors?
+        true
       end
 
       def to_s
@@ -80,12 +84,13 @@ module Avro
         @failure = true
       end
 
-      def add_errors
-        @failure = true
-      end
-
       def failure?
         defined?(@failure) && @failure
+      end
+      alias stop? failure?
+
+      def collect_all_errors?
+        false
       end
     end
 
@@ -149,6 +154,7 @@ module Avro
             deeper_path = deeper_path_for_hash(field.name, path)
             nested_value = datum.key?(field.name) ? datum[field.name] : datum[field.name.to_sym]
             validate_recursive(field.type, nested_value, deeper_path, result, options)
+            break if result.stop?
           end
           if options[:fail_on_extra_fields]
             datum_fields = datum.keys.map(&:to_s)
@@ -221,6 +227,7 @@ module Avro
 
         datum.each_with_index do |d, i|
           validate_recursive(expected_schema.items, d, NestedPath.new(path, i), result, options)
+          break if result.stop?
         end
       end
 
@@ -233,6 +240,7 @@ module Avro
         datum.each do |k, v|
           deeper_path = deeper_path_for_hash(k, path)
           validate_recursive(expected_schema.values, v, deeper_path, result, options)
+          break if result.stop?
         end
       end
 
@@ -241,15 +249,20 @@ module Avro
           validate_recursive(expected_schema.schemas.first, datum, path, result, options)
           return
         end
-        return if expected_schema.schemas.any? { |schema| compatible_type?(schema, datum, path, options) }
-
-        complex_type = expected_schema.schemas.find { |schema| COMPLEX_TYPES.include?(schema.type_sym) }
-        if complex_type
-          result.add_errors do
-            complex_result = Result.new
-            validate_recursive(complex_type, datum, path, complex_result, options)
-            complex_result.errors
+        # When collecting all errors, validate the first complex member last and directly against the
+        # result so that its errors are collected without validating it twice
+        first_complex_type = nil
+        return if expected_schema.schemas.any? do |schema|
+          if first_complex_type.nil? && result.collect_all_errors? && COMPLEX_TYPES.include?(schema.type_sym)
+            first_complex_type = schema
+            false
+          else
+            compatible_type?(schema, datum, path, options)
           end
+        end
+
+        if first_complex_type
+          validate_recursive(first_complex_type, datum, path, result, options)
         else
           result.add_error(path) do
             types = expected_schema.schemas.map { |s| "'#{s.type_sym}'" }.join(', ')
