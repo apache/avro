@@ -37,12 +37,20 @@ module Avro
         errors << error
       end
 
-      def add_error(path, message)
-        self << "at #{path} #{message}"
+      def add_error(path, message = nil)
+        self << "at #{path} #{message || yield}"
       end
 
       def failure?
         defined?(@errors) && errors.any?
+      end
+
+      def stop?
+        false
+      end
+
+      def collect_all_errors?
+        true
       end
 
       def to_s
@@ -70,19 +78,62 @@ module Avro
 
     TypeMismatchError = Class.new(ValidationError)
 
+    # A result that only tracks whether validation failed without building error messages
+    class BooleanResult
+      def add_error(_path, _message = nil)
+        @failure = true
+      end
+
+      def failure?
+        defined?(@failure) && @failure
+      end
+      alias stop? failure?
+
+      def collect_all_errors?
+        false
+      end
+    end
+
+    class NestedPath
+      def initialize(parent, key)
+        @parent = parent
+        @key = key
+      end
+
+      def to_s
+        @to_s ||= if @key.is_a?(Integer)
+                    "#{@parent}[#{@key}]"
+                  else
+                    deeper_path = +"#{@parent}#{PATH_SEPARATOR}#{@key}"
+                    deeper_path.squeeze!(PATH_SEPARATOR)
+                    deeper_path.freeze
+                  end
+      end
+    end
+
     class << self
       def validate!(expected_schema, logical_datum, options = DEFAULT_VALIDATION_OPTIONS)
         result = Result.new
+        validate_root(expected_schema, logical_datum, result, options)
+        fail ValidationError, result if result.failure?
+        result
+      end
+
+      def valid?(expected_schema, logical_datum, options = DEFAULT_VALIDATION_OPTIONS)
+        result = BooleanResult.new
+        validate_root(expected_schema, logical_datum, result, options)
+        !result.failure?
+      end
+
+      private
+
+      def validate_root(expected_schema, logical_datum, result, options)
         if options.fetch(:recursive, true)
           validate_recursive(expected_schema, logical_datum, ROOT_IDENTIFIER, result, options)
         else
           validate_simple(expected_schema, logical_datum, ROOT_IDENTIFIER, result, options)
         end
-        fail ValidationError, result if result.failure?
-        result
       end
-
-      private
 
       def validate_recursive(expected_schema, logical_datum, path, result, options)
         datum = resolve_datum(expected_schema, logical_datum, options[:encoded])
@@ -97,22 +148,22 @@ module Avro
         when :union
           validate_union(expected_schema, datum, path, result, options)
         when :record, :error, :request
-          fail TypeMismatchError unless datum.is_a?(Hash)
+          return type_mismatch_error(expected_schema, datum, path, result) unless datum.is_a?(Hash)
+
           expected_schema.fields.each do |field|
             deeper_path = deeper_path_for_hash(field.name, path)
             nested_value = datum.key?(field.name) ? datum[field.name] : datum[field.name.to_sym]
             validate_recursive(field.type, nested_value, deeper_path, result, options)
+            break if result.stop?
           end
           if options[:fail_on_extra_fields]
             datum_fields = datum.keys.map(&:to_s)
             schema_fields = expected_schema.fields.map(&:name)
             (datum_fields - schema_fields).each do |extra_field|
-              result.add_error(path, "extra field '#{extra_field}' - not in schema")
+              result.add_error(path) { "extra field '#{extra_field}' - not in schema" }
             end
           end
         end
-      rescue TypeMismatchError
-        result.add_error(path, "expected type #{expected_schema.type_sym}, got #{actual_value_message(datum)}")
       end
 
       def validate_simple(expected_schema, logical_datum, path, result, options)
@@ -128,25 +179,25 @@ module Avro
           return type_mismatch_error(expected_schema, datum, path, result) unless datum.is_a?(String)
         when :int
           return type_mismatch_error(expected_schema, datum, path, result) unless datum.is_a?(Integer)
-          result.add_error(path, "out of bound value #{datum}") unless INT_RANGE.cover?(datum)
+          result.add_error(path) { "out of bound value #{datum}" } unless INT_RANGE.cover?(datum)
         when :long
           return type_mismatch_error(expected_schema, datum, path, result) unless datum.is_a?(Integer)
-          result.add_error(path, "out of bound value #{datum}") unless LONG_RANGE.cover?(datum)
+          result.add_error(path) { "out of bound value #{datum}" } unless LONG_RANGE.cover?(datum)
         when :float, :double
           return type_mismatch_error(expected_schema, datum, path, result) unless datum.is_a?(Float) || datum.is_a?(Integer) || datum.is_a?(BigDecimal)
         when :fixed
           if datum.is_a? String
-            result.add_error(path, fixed_string_message(expected_schema.size, datum)) unless datum.bytesize == expected_schema.size
+            result.add_error(path) { fixed_string_message(expected_schema.size, datum) } unless datum.bytesize == expected_schema.size
           else
-            result.add_error(path, "expected fixed with size #{expected_schema.size}, got #{actual_value_message(datum)}")
+            result.add_error(path) { "expected fixed with size #{expected_schema.size}, got #{actual_value_message(datum)}" }
           end
         when :enum
-          result.add_error(path, enum_message(expected_schema.symbols, datum)) unless expected_schema.symbols.include?(datum)
+          result.add_error(path) { enum_message(expected_schema.symbols, datum) } unless expected_schema.symbols.include?(datum)
         end
       end
 
       def type_mismatch_error(expected_schema, datum, path, result)
-        result.add_error(path, "expected type #{expected_schema.type_sym}, got #{actual_value_message(datum)}")
+        result.add_error(path) { "expected type #{expected_schema.type_sym}, got #{actual_value_message(datum)}" }
       end
 
       def resolve_datum(expected_schema, logical_datum, encoded)
@@ -172,20 +223,24 @@ module Avro
       end
 
       def validate_array(expected_schema, datum, path, result, options)
-        fail TypeMismatchError unless datum.is_a?(Array)
+        return type_mismatch_error(expected_schema, datum, path, result) unless datum.is_a?(Array)
+
         datum.each_with_index do |d, i|
-          validate_recursive(expected_schema.items, d, "#{path}[#{i}]", result, options)
+          validate_recursive(expected_schema.items, d, NestedPath.new(path, i), result, options)
+          break if result.stop?
         end
       end
 
       def validate_map(expected_schema, datum, path, result, options)
-        fail TypeMismatchError unless datum.is_a?(Hash)
+        return type_mismatch_error(expected_schema, datum, path, result) unless datum.is_a?(Hash)
+
         datum.keys.each do |k|
-          result.add_error(path, "unexpected key type '#{ruby_to_avro_type(k.class)}' in map") unless k.is_a?(String)
+          result.add_error(path) { "unexpected key type '#{ruby_to_avro_type(k.class)}' in map" } unless k.is_a?(String)
         end
         datum.each do |k, v|
           deeper_path = deeper_path_for_hash(k, path)
           validate_recursive(expected_schema.values, v, deeper_path, result, options)
+          break if result.stop?
         end
       end
 
@@ -194,35 +249,39 @@ module Avro
           validate_recursive(expected_schema.schemas.first, datum, path, result, options)
           return
         end
-        failures = []
-        compatible_type = first_compatible_type(datum, expected_schema, path, failures, options)
-        return unless compatible_type.nil?
+        # When collecting all errors, validate the first complex member last and directly against the
+        # result so that its errors are collected without validating it twice
+        first_complex_type = nil
+        return if expected_schema.schemas.any? do |schema|
+          if first_complex_type.nil? && result.collect_all_errors? && COMPLEX_TYPES.include?(schema.type_sym)
+            first_complex_type = schema
+            false
+          else
+            compatible_type?(schema, datum, path, options)
+          end
+        end
 
-        complex_type_failed = failures.detect { |r| COMPLEX_TYPES.include?(r[:type]) }
-        if complex_type_failed
-          complex_type_failed[:result].errors.each { |error| result << error }
+        if first_complex_type
+          validate_recursive(first_complex_type, datum, path, result, options)
         else
-          types = expected_schema.schemas.map { |s| "'#{s.type_sym}'" }.join(', ')
-          result.add_error(path, "expected union of [#{types}], got #{actual_value_message(datum)}")
+          result.add_error(path) do
+            types = expected_schema.schemas.map { |s| "'#{s.type_sym}'" }.join(', ')
+            "expected union of [#{types}], got #{actual_value_message(datum)}"
+          end
         end
       end
 
-      def first_compatible_type(datum, expected_schema, path, failures, options = {})
-        expected_schema.schemas.find do |schema|
-          # Avoid expensive validation if we're just validating a nil
-          next datum.nil? if schema.type_sym == :null
+      def compatible_type?(schema, datum, path, options)
+        # Avoid expensive validation if we're just validating a nil
+        return datum.nil? if schema.type_sym == :null
 
-          result = Result.new
-          validate_recursive(schema, datum, path, result, options)
-          failures << { type: schema.type_sym, result: result } if result.failure?
-          !result.failure?
-        end
+        result = BooleanResult.new
+        validate_recursive(schema, datum, path, result, options)
+        !result.failure?
       end
 
       def deeper_path_for_hash(sub_key, path)
-        deeper_path = +"#{path}#{PATH_SEPARATOR}#{sub_key}"
-        deeper_path.squeeze!(PATH_SEPARATOR)
-        deeper_path.freeze
+        NestedPath.new(path, sub_key.to_s)
       end
 
       def actual_value_message(value)
