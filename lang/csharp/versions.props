@@ -61,8 +61,8 @@
     <BenchmarkDotNetVersion>0.15.8</BenchmarkDotNetVersion>
     <CoverletCollectorVersion>10.1.1</CoverletCollectorVersion>
     <CoverletMSBuildVersion>10.1.1</CoverletMSBuildVersion>
-    <MicrosoftBuildFrameworkVersion>18.12.2</MicrosoftBuildFrameworkVersion>
-    <MicrosoftBuildUtilitiesCoreVersion>18.12.2</MicrosoftBuildUtilitiesCoreVersion>
+    <MicrosoftBuildFrameworkVersion>18.13.1</MicrosoftBuildFrameworkVersion>
+    <MicrosoftBuildUtilitiesCoreVersion>18.13.1</MicrosoftBuildUtilitiesCoreVersion>
     <MicrosoftCodeAnalysisVersion>5.12.0</MicrosoftCodeAnalysisVersion>
     <MicrosoftCodeAnalysisCSharpVersion>5.12.0</MicrosoftCodeAnalysisCSharpVersion>
     <MicrosoftCodeAnalysisCSharpCodeStyleVersion>5.12.0</MicrosoftCodeAnalysisCSharpCodeStyleVersion>
