@@ -33,4 +33,15 @@ public enum ${this.mangleTypeIdentifier($schema.getName())} implements org.apach
 
   @Override
   public org.apache.avro.Schema getSchema() { return SCHEMA$; }
+#foreach ($symbol in $schema.getEnumSymbols())
+#if (!$this.mangle($symbol).equals($symbol))
+
+  /** Return the original Avro symbol even when its Java identifier was escaped. */
+  @Override
+  public java.lang.String toString() {
+    return SCHEMA$.getEnumSymbols().get(ordinal());
+  }
+#break
+#end
+#end
 }
