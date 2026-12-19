@@ -113,6 +113,8 @@ public class SpecificCompiler {
     specificData.addLogicalTypeConversion(new Conversions.UUIDConversion());
   }
 
+  private static final Conversion<?> BIG_DECIMAL_CONVERSION = new Conversions.BigDecimalConversion();
+
   private final SpecificData specificData = new SpecificData();
 
   private final Set<Schema> queue = new HashSet<>();
@@ -317,7 +319,7 @@ public class SpecificCompiler {
 
   /**
    * Set to true to use {@link java.math.BigDecimal} instead of
-   * {@link java.nio.ByteBuffer} for logical type "decimal"
+   * {@link java.nio.ByteBuffer} for the "decimal" and "big-decimal" logical types.
    */
   public void setEnableDecimalLogicalType(boolean enableDecimalLogicalType) {
     this.enableDecimalLogicalType = enableDecimalLogicalType;
@@ -359,7 +361,7 @@ public class SpecificCompiler {
     if (logicalTypeResults != null && logicalType != null)
       logicalTypeResults.add(logicalType);
 
-    final Conversion<?> conversion = specificData.getConversionFor(logicalType);
+    final Conversion<?> conversion = getConversionFor(logicalType);
     if (conversionResults != null && conversion != null)
       conversionResults.add(conversion);
 
@@ -883,8 +885,17 @@ public class SpecificCompiler {
     return null;
   }
 
+  private Conversion<?> getConversionFor(LogicalType logicalType) {
+    Conversion<?> conversion = specificData.getConversionFor(logicalType);
+    // An explicit big-decimal conversion takes precedence, even if the option is off.
+    if (conversion == null && enableDecimalLogicalType && logicalType instanceof LogicalTypes.BigDecimal) {
+      return BIG_DECIMAL_CONVERSION;
+    }
+    return conversion;
+  }
+
   private String getConvertedLogicalType(Schema schema) {
-    final Conversion<?> conversion = specificData.getConversionFor(getLogicalType(schema));
+    final Conversion<?> conversion = getConversionFor(getLogicalType(schema));
     if (conversion != null) {
       return conversion.getConvertedType().getName();
     }
@@ -895,7 +906,7 @@ public class SpecificCompiler {
    * Utility for template use.
    */
   public String generateSetterCode(Schema schema, String name, String pname) {
-    Conversion<?> conversion = specificData.getConversionFor(schema.getLogicalType());
+    Conversion<?> conversion = getConversionFor(schema.getLogicalType());
     if (conversion != null) {
       return conversion.adjustAndSetValue("this." + name, pname);
     }
@@ -1024,7 +1035,7 @@ public class SpecificCompiler {
       return "null";
     }
 
-    final Conversion<Object> conversion = specificData.getConversionFor(schema.getLogicalType());
+    final Conversion<?> conversion = getConversionFor(schema.getLogicalType());
     if (conversion != null) {
       return "new " + conversion.getClass().getCanonicalName() + "()";
     }
