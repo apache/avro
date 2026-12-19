@@ -225,6 +225,9 @@ avro_value_to_json_t(const avro_value_t *value)
 			check_return(NULL, avro_value_get_enum(value, &symbol_value));
 			enum_schema = avro_value_get_schema(value);
 			symbol_name = avro_schema_enum_get(enum_schema, symbol_value);
+			if (symbol_name == NULL) {
+				return NULL;
+			}
 			return_json("enum", json_string(symbol_name));
 		}
 
