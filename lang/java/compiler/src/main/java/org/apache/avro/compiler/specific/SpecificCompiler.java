@@ -91,6 +91,10 @@ public class SpecificCompiler {
    */
   private static final int JVM_METHOD_ARG_LIMIT = 255;
 
+  // Leading names in static calls emitted by record.vm and hashCodeFor.
+  private static final Set<String> EQUALITY_HELPERS = Set.of("java", "Utf8", "Integer", "Long", "Float", "Double",
+      "Boolean");
+
   /*
    * Note: This is protected instead of private only so it's visible for testing.
    */
@@ -1194,7 +1198,19 @@ public class SpecificCompiler {
     return SpecificData.mangle(word, reservedWords, isMethod);
   }
 
+  /**
+   * Whether the template can generate equals and hashCode for this schema.
+   * In expression context a field can shadow even a fully qualified reference
+   * such as java.util.Objects.equals. Use the inherited methods in that case.
+   */
   public boolean canGenerateEqualsAndHashCode(Schema schema) {
+    if (schema.getType() == Schema.Type.RECORD) {
+      for (String name : EQUALITY_HELPERS) {
+        if (schema.getField(name) != null) {
+          return false;
+        }
+      }
+    }
     return getUsedCustomLogicalTypeFactories(schema).isEmpty();
   }
 
