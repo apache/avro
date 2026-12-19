@@ -342,6 +342,41 @@ public class TestReflect {
     checkReadWrite(r9, ReflectData.get().getSchema(R9.class));
   }
 
+  @Union({ Cat.class, Animal.class })
+  public static class Animal {
+    public int age;
+  }
+
+  public static class Cat extends Animal {
+  }
+
+  public static class Pair {
+    public Animal first;
+    public Animal second;
+  }
+
+  @Test
+  void unionIncludingItsDeclaringClass() throws IOException {
+    Schema schema = ReflectData.get().getSchema(Animal.class);
+    assertEquals(Schema.Type.UNION, schema.getType());
+    assertEquals("Cat", schema.getTypes().get(0).getName());
+    assertEquals("Animal", schema.getTypes().get(1).getName());
+
+    Schema pair = ReflectData.get().getSchema(Pair.class);
+    assertEquals(schema, pair.getField("first").schema());
+    assertEquals(schema, pair.getField("second").schema());
+
+    for (Animal animal : List.of(new Animal(), new Cat())) {
+      animal.age = 5;
+      ByteArrayOutputStream out = new ByteArrayOutputStream();
+      new ReflectDatumWriter<Animal>(schema).write(animal, factory.directBinaryEncoder(out, null));
+      Animal decoded = new ReflectDatumReader<Animal>(schema).read(null,
+          DecoderFactory.get().binaryDecoder(out.toByteArray(), null));
+      assertEquals(animal.getClass(), decoded.getClass());
+      assertEquals(animal.age, decoded.age);
+    }
+  }
+
   // test union in fields
   public static class R9_1 {
     @Union({ Void.class, R7.class, R8.class })
