@@ -317,6 +317,22 @@ const char *roundTripSchemas[] = {
     R"({"type":"fixed","name":"Test","size":1})",
     R"({"type":"fixed","name":"Test","size":1})",
 
+    // Aliases of named types
+    R"({"type":"record","name":"Test","aliases":["Old","ns.Older"],"fields":[{"name":"f","type":"long"}]})",
+    R"({"type":"record","name":"Test","aliases":["Old"],"doc":"Doc","fields":[]})",
+    R"({"type":"enum","name":"Test","aliases":["Old"],"symbols":["A","B"]})",
+    R"({"type":"fixed","name":"Test","aliases":["Old","Older"],"size":1})",
+    R"({
+        "type":"record",
+        "name":"Outer",
+        "aliases":["OldOuter"],
+        "fields":[
+            {"name":"e","type":{"type":"enum","name":"E","aliases":["OldE"],"symbols":["A"]}},
+            {"name":"f","type":{"type":"fixed","name":"F","aliases":["OldF"],"size":2}},
+            {"name":"r","type":{"type":"record","name":"Inner","aliases":["OldInner"],"fields":[]}}
+        ]
+    })",
+
     // Logical types
     R"({"type":"bytes","logicalType":"big-decimal"})",
     R"({"type":"bytes","logicalType":"decimal","precision":12,"scale":6})",
@@ -468,6 +484,8 @@ static void testRoundTrip(const char *schema) {
     // schema.
     std::string result2 = compiledSchema.toJson(false);
     BOOST_CHECK_EQUAL(result2, trimmedSchema);
+    // The output must itself be a valid schema.
+    BOOST_CHECK_NO_THROW(compileJsonSchemaFromString(os.str()));
 }
 
 static void testCompactSchemas() {
