@@ -18,7 +18,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +57,12 @@ import org.apache.avro.util.Utf8;
 import org.apache.avro.util.WeakIdentityHashMap;
 import org.apache.avro.util.internal.Accessor;
 
+/**
+ * Builds datum readers for a data model. A builder caches record readers by
+ * reader and writer schema identity, so even readers with different root
+ * schemas can share nested record readers. Configure the builder before sharing
+ * it. Concurrent reads must use separate decoders and reuse objects.
+ */
 public class FastReaderBuilder {
 
   /**
@@ -66,9 +71,8 @@ public class FastReaderBuilder {
    */
   private final GenericData data;
 
-  /** first schema is reader schema, second is writer schema */
-  private final Map<Schema, Map<Schema, RecordReader>> readerCache = Collections
-      .synchronizedMap(new WeakIdentityHashMap<>());
+  /** Guarded by itself. Keyed by reader schema, then writer schema. */
+  private final Map<Schema, Map<Schema, RecordReader>> readerCache = new WeakIdentityHashMap<>();
 
   private boolean keyClassEnabled = true;
 
@@ -129,17 +133,15 @@ public class FastReaderBuilder {
   }
 
   private RecordReader createRecordReader(RecordAdjust action) throws IOException {
-    // record readers are created in a two-step process, first registering it, then
-    // initializing it,
-    // to prevent endless loops on recursive types
-    RecordReader recordReader = getRecordReaderFromCache(action.reader, action.writer);
-    synchronized (recordReader) {
-      // only need to initialize once
+    // Threads can reach mutually recursive records in opposite orders.
+    // Use one reentrant lock for the entire graph to avoid a lock cycle.
+    synchronized (readerCache) {
+      RecordReader recordReader = getRecordReaderFromCache(action.reader, action.writer);
       if (recordReader.getInitializationStage() == Stage.NEW) {
         initializeRecordReader(recordReader, action);
       }
+      return recordReader;
     }
-    return recordReader;
   }
 
   private void initializeRecordReader(RecordReader recordReader, RecordAdjust action) throws IOException {
