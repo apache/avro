@@ -83,20 +83,11 @@ case "$target" in
     ;;
 
   test)
+    # Run every test registered with CMake (add_test), so that new test
+    # programs are picked up automatically and a failing suite does not
+    # stop the remaining ones from running.
     (cmake -S. -Bbuild -D CMAKE_BUILD_TYPE=Debug -D AVRO_ADD_PROTECTOR_FLAGS=1 && cmake --build build -- -k \
-      && ./build/buffertest \
-      && ./build/unittest \
-      && ./build/AvrogencppTestReservedWords \
-      && ./build/AvrogencppTests \
-      && ./build/CodecTests \
-      && ./build/CommonsSchemasTests \
-      && ./build/CompilerTests \
-      && ./build/DataFileTests   \
-      && ./build/JsonTests \
-      && ./build/LargeSchemaTests \
-      && ./build/SchemaTests \
-      && ./build/SpecificTests \
-      && ./build/StreamTests)
+      && ctest --test-dir build --output-on-failure)
     ;;
 
   xcode-test)
