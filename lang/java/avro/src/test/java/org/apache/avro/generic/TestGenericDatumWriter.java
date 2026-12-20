@@ -37,6 +37,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import org.apache.avro.AvroTypeException;
 import org.apache.avro.Schema;
+import org.apache.avro.SchemaBuilder;
 import org.apache.avro.SchemaParser;
 import org.apache.avro.UnresolvedUnionException;
 import org.apache.avro.io.BinaryEncoder;
@@ -59,6 +60,42 @@ public class TestGenericDatumWriter {
     } catch (final UnresolvedUnionException uue) {
       assertEquals("Not in union [\"null\",\"string\"]: java.lang.Integer (field=f)", uue.getMessage());
     }
+  }
+
+  @Test
+  void widenNumbersForNullablePrimitiveFields() throws IOException {
+    Schema schema = SchemaBuilder.record("Numbers").fields().requiredLong("required").optionalLong("optional")
+        .nullableDouble("fraction", 0).optionalLong("missing").name("exact").type().unionOf().longType().and().intType()
+        .endUnion().noDefault().endRecord();
+    GenericRecord record = new GenericData.Record(schema);
+    record.put("required", Integer.MIN_VALUE);
+    record.put("optional", Integer.MIN_VALUE);
+    record.put("fraction", 1.25f);
+    record.put("missing", null);
+    record.put("exact", 123);
+
+    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+    BinaryEncoder encoder = EncoderFactory.get().binaryEncoder(bytes, null);
+    new GenericDatumWriter<GenericRecord>(schema).write(record, encoder);
+    encoder.flush();
+
+    GenericRecord result = new GenericDatumReader<GenericRecord>(schema).read(null,
+        DecoderFactory.get().binaryDecoder(bytes.toByteArray(), null));
+    assertEquals((long) Integer.MIN_VALUE, result.get("required"));
+    assertEquals(result.get("required"), result.get("optional"));
+    assertEquals(1.25d, result.get("fraction"));
+    assertNull(result.get("missing"));
+    assertEquals(123, result.get("exact"));
+  }
+
+  @Test
+  void rejectUnsafeOrAmbiguousNumericConversions() {
+    Schema nullableInt = SchemaParser.parseSingle("[\"null\",\"int\"]");
+    Schema multipleNumbers = SchemaParser.parseSingle("[\"null\",\"long\",\"double\"]");
+    Schema timestamp = SchemaParser.parseSingle("[\"null\",{\"type\":\"long\",\"logicalType\":\"timestamp-millis\"}]");
+    assertThrows(UnresolvedUnionException.class, () -> writeObject(nullableInt, Long.MAX_VALUE));
+    assertThrows(UnresolvedUnionException.class, () -> writeObject(multipleNumbers, 123));
+    assertThrows(UnresolvedUnionException.class, () -> writeObject(timestamp, 123));
   }
 
   @Test

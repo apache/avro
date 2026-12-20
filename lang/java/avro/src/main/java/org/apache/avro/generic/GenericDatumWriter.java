@@ -298,10 +298,19 @@ public class GenericDatumWriter<D> implements DatumWriter<D> {
   }
 
   /**
-   * Called to find the index for a datum within a union. By default calls
+   * Find the index for a datum within a union. Allow lossless widening for a
+   * nullable primitive and delegate other cases to
    * {@link GenericData#resolveUnion(Schema,Object)}.
    */
   protected int resolveUnion(Schema union, Object datum) {
+    // A nullable number has a single possible target. Keep exact matching for
+    // unions with multiple alternatives and let the data model handle conversions.
+    if ((datum instanceof Integer || datum instanceof Float) && union.getTypes().size() == 2 && union.isNullable()) {
+      Integer index = union.getIndexNamed(datum instanceof Integer ? "long" : "double");
+      if (index != null && union.getTypes().get(index).getLogicalType() == null) {
+        return index;
+      }
+    }
     return data.resolveUnion(union, datum);
   }
 
