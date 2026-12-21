@@ -406,7 +406,7 @@ const char *schemasToCompact[] = {
 
     // Schema with whitespaces both inside and outside of field names/values.
     "{\"type\":   \"record\",  \"name\":               \"ComplexInteger\"\n, "
-    "\"doc\": \"record_doc °C \u00f8 \x1f \\n \n \t\", "
+    "\"doc\": \"record_doc °C \u00f8 \x1f \\f \f \\n \n \t\", "
     "\"fields\": ["
     "{\"name\":   \"re1\", \"type\":               \"long\", "
     "\"doc\":   \"A \\\"quoted doc\\\"\"      },                 "
@@ -418,7 +418,7 @@ const char *compactSchemas[] = {
     R"({"type":"record","name":"Test","fields":[]})",
     R"({"type":"record","name":"Test","fields":[]})",
     "{\"type\":\"record\",\"name\":\"ComplexInteger\","
-    "\"doc\":\"record_doc °C \u00f8 \\u001f \\n \\n \\t\","
+    "\"doc\":\"record_doc °C \u00f8 \\u001f \\f \\f \\n \\n \\t\","
     "\"fields\":["
     "{\"name\":\"re1\",\"type\":\"long\",\"doc\":\"A \\\"quoted doc\\\"\"},"
     "{\"name\":\"re2\",\"type\":\"long\",\"doc\":\"extra slashes\\\\\\\\\"}"
@@ -480,6 +480,15 @@ static void testCompactSchemas() {
         std::string result = compiledSchema.toJson(false);
         BOOST_CHECK_EQUAL(result, compactSchemas[i]);
     }
+}
+
+static void testFormFeedInStringDefault() {
+    const char *schema = R"({"type":"record","name":"FormFeedDefault","fields":[{"name":"text","type":"string","default":"before\fafter \\f"}]})";
+    const auto serialized = compileJsonSchemaFromString(schema).toJson(false);
+    BOOST_CHECK_EQUAL(serialized, schema);
+
+    const auto reparsed = compileJsonSchemaFromString(serialized);
+    BOOST_CHECK_EQUAL(reparsed.root()->defaultValueAt(0).value<std::string>(), "before\fafter \\f");
 }
 
 static void testLogicalTypes() {
@@ -971,6 +980,7 @@ init_unit_test_suite(int /*argc*/, char * /*argv*/[]) {
     ADD_PARAM_TEST(ts, avro::schema::testMalformedLogicalTypes,
                    avro::schema::malformedLogicalTypes);
     ts->add(BOOST_TEST_CASE(&avro::schema::testCompactSchemas));
+    ts->add(BOOST_TEST_CASE(&avro::schema::testFormFeedInStringDefault));
     ts->add(BOOST_TEST_CASE(&avro::schema::testCustomLogicalType));
     ts->add(BOOST_TEST_CASE(&avro::schema::testParseCustomAttributes));
     ts->add(BOOST_TEST_CASE(&avro::schema::testAddCustomAttributes));

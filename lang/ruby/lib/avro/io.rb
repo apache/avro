@@ -97,9 +97,7 @@ module Avro
       def read_string
         # A string is encoded as a long followed by that many bytes of
         # UTF-8 encoded character data.
-        read_bytes.tap do |string|
-          string.force_encoding('UTF-8') if string.respond_to? :force_encoding
-        end
+        read_bytes&.force_encoding(Encoding::UTF_8)
       end
 
       def read(len)
@@ -166,6 +164,8 @@ module Avro
 
     # Write leaf values
     class BinaryEncoder
+      SINGLE_BYTES = Array.new(0x100) { |n| n.chr.b.freeze }.freeze
+
       attr_reader :writer
 
       def initialize(writer)
@@ -180,8 +180,7 @@ module Avro
       # a boolean is written as a single byte
       # whose value is either 0 (false) or 1 (true).
       def write_boolean(datum)
-        on_disk = datum ? 1.chr : 0.chr
-        writer.write(on_disk)
+        writer.write(SINGLE_BYTES[datum ? 1 : 0])
       end
 
       # int and long values are written using variable-length,
@@ -195,10 +194,10 @@ module Avro
       def write_long(n)
         n = (n << 1) ^ (n >> 63)
         while (n & ~0x7F) != 0
-          @writer.write(((n & 0x7f) | 0x80).chr)
+          @writer.write(SINGLE_BYTES[(n & 0x7f) | 0x80])
           n >>= 7
         end
-        @writer.write(n.chr)
+        @writer.write(SINGLE_BYTES[n])
       end
 
       # A float is written as 4 bytes.
@@ -226,7 +225,9 @@ module Avro
       # A string is encoded as a long followed by that many bytes of
       # UTF-8 encoded character data
       def write_string(datum)
-        datum = datum.encode('utf-8') if datum.respond_to? :encode
+        unless datum.is_a?(String) && datum.encoding == Encoding::UTF_8
+          datum = datum.encode(Encoding::UTF_8) if datum.respond_to? :encode
+        end
         write_bytes(datum)
       end
 
@@ -261,7 +262,7 @@ module Avro
 
         # schema resolution: reader's schema is a union, writer's
         # schema is not
-        if writers_schema.type_sym != :union && readers_schema.type_sym == :union
+        if readers_schema.type_sym == :union && writers_schema.type_sym != :union
           rs = readers_schema.schemas.find{|s|
             self.class.match_schemas(writers_schema, s)
           }
@@ -373,15 +374,18 @@ module Avro
           end
         end
 
-        # fill in the default values
-        readers_fields_hash.each do |field_name, field|
-          next if read_record.key?(field_name)
+        # fill in the default values if any fields are missing.
+        # read_record keys are always reader field names, so equal size means no field is missing.
+        if read_record.size < readers_fields_hash.size
+          readers_fields_hash.each do |field_name, field|
+            next if read_record.key?(field_name)
 
-          if field.default?
-            field_val = read_default_value(field.type, field.default)
-            read_record[field.name] = field_val
-          else
-            raise AvroError, "Missing data for #{field.type} with no default"
+            if field.default?
+              field_val = read_default_value(field.type, field.default)
+              read_record[field.name] = field_val
+            else
+              raise AvroError, "Missing data for #{field.type} with no default"
+            end
           end
         end
 
@@ -512,6 +516,7 @@ module Avro
     # DatumWriter for generic ruby objects
     class DatumWriter
       VALIDATION_OPTIONS = { recursive: false, encoded: true }.freeze
+      CONTAINER_TYPES = Set[:array, :map, :union, :record, :error, :request].freeze
 
       attr_accessor :writers_schema
       def initialize(writers_schema=nil)
@@ -525,7 +530,9 @@ module Avro
       def write_data(writers_schema, logical_datum, encoder)
         datum = writers_schema.type_adapter.encode(logical_datum)
 
-        unless Schema.validate(writers_schema, datum, VALIDATION_OPTIONS)
+        # Non-recursive validation always succeeds for container types
+        unless CONTAINER_TYPES.include?(writers_schema.type_sym) ||
+               Schema.validate(writers_schema, datum, VALIDATION_OPTIONS)
           raise AvroTypeError.new(writers_schema, datum)
         end
 

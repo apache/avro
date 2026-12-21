@@ -51,8 +51,8 @@
     <junit5.version>5.14.5</junit5.version>
     <maven-core.version>3.9.6</maven-core.version>
     <mockito.version>5.25.0</mockito.version>
-    <netty.version>4.2.21.Final</netty.version>
-    <protobuf.version>4.36.2</protobuf.version>
+    <netty.version>4.2.22.Final</netty.version>
+    <protobuf.version>4.37.0</protobuf.version>
     <reload4j.version>1.2.27</reload4j.version>
     <servlet-api.version>4.0.1</servlet-api.version>
     <slf4j.version>2.0.20</slf4j.version>
