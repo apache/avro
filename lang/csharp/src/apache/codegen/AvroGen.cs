@@ -54,6 +54,7 @@ namespace Avro
             string inputFile = null;
             string outputDir = null;
             bool skipDirectoriesCreation = false;
+            bool pascalProperties = false;
             var namespaceMapping = new Dictionary<string, string>();
             for (int i = 0; i < args.Length; ++i)
             {
@@ -104,6 +105,10 @@ namespace Avro
                 {
                     skipDirectoriesCreation = true;
                 }
+                else if (args[i] == "--pascal-properties")
+                {
+                    pascalProperties = true;
+                }
                 else if (outputDir == null)
                 {
                     outputDir = args[i];
@@ -136,9 +141,9 @@ namespace Avro
                 rc = 1;
             }
             else if (isProtocol.Value)
-                rc = GenProtocol(inputFile, outputDir, namespaceMapping);
+                rc = GenProtocol(inputFile, outputDir, namespaceMapping, pascalProperties);
             else
-                rc = GenSchema(inputFile, outputDir, namespaceMapping, skipDirectoriesCreation);
+                rc = GenSchema(inputFile, outputDir, namespaceMapping, skipDirectoriesCreation, pascalProperties);
 
             return rc;
         }
@@ -155,18 +160,20 @@ namespace Avro
                 "  --namespace      Map an Avro schema/protocol namespace to a C# namespace.\n" +
                 "                   The format is \"my.avro.namespace:my.csharp.namespace\".\n" +
                 "                   May be specified multiple times to map multiple namespaces.\n"  +
-                "  --skip-directories Skip creation of namespace directories. It will generate classes right inside output directory\n",
+                "  --skip-directories Skip creation of namespace directories. It will generate classes right inside output directory\n" +
+                "  --pascal-properties Generate PascalCase property names, e.g. OrderId for the field order_id.\n" +
+                "                   A field keeps its Avro name if the PascalCase name would cause a conflict.\n",
                 AppDomain.CurrentDomain.FriendlyName);
         }
 
         public static int GenProtocol(string infile, string outdir,
-            IEnumerable<KeyValuePair<string, string>> namespaceMapping)
+            IEnumerable<KeyValuePair<string, string>> namespaceMapping, bool pascalProperties = false)
         {
             try
             {
                 string text = System.IO.File.ReadAllText(infile);
 
-                CodeGen codegen = new CodeGen();
+                CodeGen codegen = new CodeGen { PascalCaseProperties = pascalProperties };
                 codegen.AddProtocol(text, namespaceMapping);
 
                 codegen.GenerateCode();
@@ -182,12 +189,12 @@ namespace Avro
         }
 
         public static int GenSchema(string infile, string outdir,
-            IEnumerable<KeyValuePair<string, string>> namespaceMapping, bool skipDirectories)
+            IEnumerable<KeyValuePair<string, string>> namespaceMapping, bool skipDirectories, bool pascalProperties = false)
         {
             try
             {
                 string text = System.IO.File.ReadAllText(infile);
-                CodeGen codegen = new CodeGen();
+                CodeGen codegen = new CodeGen { PascalCaseProperties = pascalProperties };
                 codegen.AddSchema(text, namespaceMapping);
 
                 codegen.GenerateCode();
