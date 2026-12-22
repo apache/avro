@@ -141,20 +141,20 @@ avro_resolved_writer_new_value(avro_value_iface_t *viface,
 	int  rval;
 	avro_resolved_writer_t  *iface =
 	    container_of(viface, avro_resolved_writer_t, parent);
-	void  *self = avro_malloc(iface->instance_size + sizeof(volatile int));
+	void  *self = avro_malloc(iface->instance_size + sizeof(void *));
 	if (self == NULL) {
 		value->iface = NULL;
 		value->self = NULL;
 		return ENOMEM;
 	}
 
-	memset(self, 0, iface->instance_size + sizeof(volatile int));
+	memset(self, 0, iface->instance_size + sizeof(void *));
 	volatile int  *refcount = (volatile int *) self;
-	self = (char *) self + sizeof(volatile int);
+	self = (char *) self + sizeof(void *);
 
 	rval = avro_resolved_writer_init(iface, self);
 	if (rval != 0) {
-		avro_free(self, iface->instance_size + sizeof(volatile int));
+		avro_free((char *) self - sizeof(void *), iface->instance_size + sizeof(void *));
 		value->iface = NULL;
 		value->self = NULL;
 		return rval;
@@ -178,8 +178,8 @@ avro_resolved_writer_free_value(const avro_value_iface_t *viface, void *vself)
 		avro_value_decref(self);
 	}
 
-	vself = (char *) vself - sizeof(volatile int);
-	avro_free(vself, iface->instance_size + sizeof(volatile int));
+	vself = (char *) vself - sizeof(void *);
+	avro_free(vself, iface->instance_size + sizeof(void *));
 }
 
 static void
@@ -189,7 +189,7 @@ avro_resolved_writer_incref(avro_value_t *value)
 	 * This only works if you pass in the top-level value.
 	 */
 
-	volatile int  *refcount = (volatile int *) ((char *) value->self - sizeof(volatile int));
+	volatile int  *refcount = (volatile int *) ((char *) value->self - sizeof(void *));
 	avro_refcount_inc(refcount);
 }
 
@@ -200,7 +200,7 @@ avro_resolved_writer_decref(avro_value_t *value)
 	 * This only works if you pass in the top-level value.
 	 */
 
-	volatile int  *refcount = (volatile int *) ((char *) value->self - sizeof(volatile int));
+	volatile int  *refcount = (volatile int *) ((char *) value->self - sizeof(void *));
 	if (avro_refcount_dec(refcount)) {
 		avro_resolved_writer_free_value(value->iface, value->self);
 	}
@@ -2097,6 +2097,7 @@ avro_resolved_record_writer_calculate_size(avro_resolved_writer_t *iface)
 	size_t  wi;
 	size_t  next_offset = sizeof(avro_resolved_record_value_t);
 	for (wi = 0; wi < riface->field_count; wi++) {
+		next_offset = (next_offset + sizeof(void *) - 1) & ~(sizeof(void *) - 1);
 		riface->field_offsets[wi] = next_offset;
 		if (riface->field_resolvers[wi] != NULL) {
 			avro_resolved_writer_calculate_size
