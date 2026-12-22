@@ -51,6 +51,7 @@ namespace Avro.Generic
 
         private readonly ReadItem _reader;
         private readonly Dictionary<SchemaPair,ReadItem> _recordReaders = new Dictionary<SchemaPair,ReadItem>();
+        private readonly Dictionary<RecordSchema, DecoderSkip> _recordSkips = new Dictionary<RecordSchema, DecoderSkip>();
 
         /// <summary>
         /// Initializes a new instance of the <see cref="PreresolvingDatumReader{T}"/> class.
@@ -108,9 +109,27 @@ namespace Avro.Generic
         protected abstract FixedAccess GetFixedAccess(FixedSchema readerSchema);
 
         /// <summary>
-        /// Build a reader that accounts for schema differences between the reader and writer schemas.
+        /// Build a reader that accounts for schema differences between the reader and writer schemas,
+        /// and that counts how deeply the values it reads are nested.
         /// </summary>
         private ReadItem ResolveReader(Schema writerSchema, Schema readerSchema)
+        {
+            var reader = ResolveValueReader(writerSchema, readerSchema);
+            if (!DecodeDepth.IsCounted(writerSchema))
+            {
+                return reader;
+            }
+
+            return (r, d) =>
+            {
+                using (DecodeDepth.Enter())
+                {
+                    return reader(r, d);
+                }
+            };
+        }
+
+        private ReadItem ResolveValueReader(Schema writerSchema, Schema readerSchema)
         {
             if (readerSchema.Tag == Schema.Type.Union && writerSchema.Tag != Schema.Type.Union)
             {
@@ -455,6 +474,23 @@ namespace Avro.Generic
 
         private DecoderSkip GetSkip(Schema writerSchema)
         {
+            var skip = GetValueSkip(writerSchema);
+            if (!DecodeDepth.IsCounted(writerSchema))
+            {
+                return skip;
+            }
+
+            return d =>
+            {
+                using (DecodeDepth.Enter())
+                {
+                    skip(d);
+                }
+            };
+        }
+
+        private DecoderSkip GetValueSkip(Schema writerSchema)
+        {
             switch (writerSchema.Tag)
             {
                 case Schema.Type.Null:
@@ -475,10 +511,18 @@ namespace Avro.Generic
                     return d => d.SkipBytes();
                 case Schema.Type.Error:
                 case Schema.Type.Record:
-                    var recordSkips = new List<DecoderSkip>();
                     var recSchema = (RecordSchema)writerSchema;
-                    recSchema.Fields.ForEach(r => recordSkips.Add(GetSkip(r.Schema)));
-                    return d => recordSkips.ForEach(s=>s(d));
+                    DecoderSkip recordSkip;
+                    if (!_recordSkips.TryGetValue(recSchema, out recordSkip))
+                    {
+                        var recordSkips = new List<DecoderSkip>();
+                        recordSkip = d => recordSkips.ForEach(s=>s(d));
+                        // Added before its fields are resolved, so that a field that refers back to
+                        // this record finds it. Otherwise a recursive schema is resolved forever.
+                        _recordSkips.Add(recSchema, recordSkip);
+                        recSchema.Fields.ForEach(r => recordSkips.Add(GetSkip(r.Schema)));
+                    }
+                    return recordSkip;
                 case Schema.Type.Enumeration:
                     return d => d.SkipEnum();
                 case Schema.Type.Fixed:

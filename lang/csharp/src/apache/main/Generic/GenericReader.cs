@@ -215,17 +215,29 @@ namespace Avro.Generic
                     return Read<byte[]>(writerSchema.Tag, readerSchema, d.ReadBytes);
                 case Schema.Type.Error:
                 case Schema.Type.Record:
-                    return ReadRecord(reuse, (RecordSchema)writerSchema, readerSchema, d);
+                    using (DecodeDepth.Enter())
+                    {
+                        return ReadRecord(reuse, (RecordSchema)writerSchema, readerSchema, d);
+                    }
                 case Schema.Type.Enumeration:
                     return ReadEnum(reuse, (EnumSchema)writerSchema, readerSchema, d);
                 case Schema.Type.Fixed:
                     return ReadFixed(reuse, (FixedSchema)writerSchema, readerSchema, d);
                 case Schema.Type.Array:
-                    return ReadArray(reuse, (ArraySchema)writerSchema, readerSchema, d);
+                    using (DecodeDepth.Enter())
+                    {
+                        return ReadArray(reuse, (ArraySchema)writerSchema, readerSchema, d);
+                    }
                 case Schema.Type.Map:
-                    return ReadMap(reuse, (MapSchema)writerSchema, readerSchema, d);
+                    using (DecodeDepth.Enter())
+                    {
+                        return ReadMap(reuse, (MapSchema)writerSchema, readerSchema, d);
+                    }
                 case Schema.Type.Union:
-                    return ReadUnion(reuse, (UnionSchema)writerSchema, readerSchema, d);
+                    using (DecodeDepth.Enter())
+                    {
+                        return ReadUnion(reuse, (UnionSchema)writerSchema, readerSchema, d);
+                    }
                 case Schema.Type.Logical:
                     return ReadLogical(reuse, (LogicalSchema)writerSchema, readerSchema, d);
                 default:
@@ -273,6 +285,7 @@ namespace Avro.Generic
             object rec = CreateRecord(reuse, rs);
             foreach (Field wf in writerSchema)
             {
+                Exception error = null;
                 try
                 {
                     Field rf;
@@ -287,7 +300,15 @@ namespace Avro.Generic
                 }
                 catch (Exception ex)
                 {
-                    throw new AvroException(ex.Message + " in field " + wf.Name, ex);
+                    error = ex;
+                }
+
+                // Thrown after the catch block and not inside it. A caught exception keeps its stack
+                // until the catch block ends, so throwing from inside it at every level of a nested
+                // value uses up the stack long before the nesting itself does.
+                if (error != null)
+                {
+                    throw new AvroException(error.Message + " in field " + wf.Name, error);
                 }
             }
 
@@ -650,7 +671,10 @@ namespace Avro.Generic
                     d.SkipBytes();
                     break;
                 case Schema.Type.Record:
-                    foreach (Field f in writerSchema as RecordSchema) Skip(f.Schema, d);
+                    using (DecodeDepth.Enter())
+                    {
+                        foreach (Field f in writerSchema as RecordSchema) Skip(f.Schema, d);
+                    }
                     break;
                 case Schema.Type.Enumeration:
                     d.SkipEnum();
@@ -659,6 +683,7 @@ namespace Avro.Generic
                     d.SkipFixed((writerSchema as FixedSchema).Size);
                     break;
                 case Schema.Type.Array:
+                    using (DecodeDepth.Enter())
                     {
                         Schema s = (writerSchema as ArraySchema).ItemSchema;
                         for (long n = d.ReadArrayStart(); n != 0; n = d.ReadArrayNext())
@@ -668,6 +693,7 @@ namespace Avro.Generic
                     }
                     break;
                 case Schema.Type.Map:
+                    using (DecodeDepth.Enter())
                     {
                         Schema s = (writerSchema as MapSchema).ValueSchema;
                         for (long n = d.ReadMapStart(); n != 0; n = d.ReadMapNext())
@@ -677,7 +703,10 @@ namespace Avro.Generic
                     }
                     break;
                 case Schema.Type.Union:
-                    Skip((writerSchema as UnionSchema)[d.ReadUnionIndex()], d);
+                    using (DecodeDepth.Enter())
+                    {
+                        Skip((writerSchema as UnionSchema)[d.ReadUnionIndex()], d);
+                    }
                     break;
                 case Schema.Type.Logical:
                     Skip((writerSchema as LogicalSchema).BaseSchema, d);
