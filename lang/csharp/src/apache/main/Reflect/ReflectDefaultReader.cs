@@ -412,6 +412,7 @@ namespace Avro.Reflect
             object obj = null;
             foreach (Field wf in writerSchema)
             {
+                Exception error = null;
                 try
                 {
                     Field rf;
@@ -427,7 +428,13 @@ namespace Avro.Reflect
                 }
                 catch (Exception ex)
                 {
-                    throw new AvroException(ex.Message + " in field " + wf.Name, ex);
+                    error = ex;
+                }
+
+                // Thrown after the catch block, see DefaultReader.ReadRecord.
+                if (error != null)
+                {
+                    throw new AvroException(error.Message + " in field " + wf.Name, error);
                 }
             }
 
