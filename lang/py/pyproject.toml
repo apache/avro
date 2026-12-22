@@ -43,7 +43,7 @@ Repository = "https://github.com/apache/avro.git"
 Issues = "https://github.com/apache/avro/issues"
 
 [build-system]
-requires = ["setuptools>=78.1.0", "wheel"]
+requires = ["setuptools>=78.1.0"]
 build-backend = "setuptools.build_meta"
 
 [project.scripts]
