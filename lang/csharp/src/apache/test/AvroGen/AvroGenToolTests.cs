@@ -99,5 +99,14 @@ namespace Avro.Test.AvroGen
             Assert.That(result.ExitCode, Is.EqualTo(0));
             Assert.IsTrue(result.StdOut.Any(s => s.Contains("--skip-directories")));
         }
+
+        [Test]
+        public void CommandLineHelpContainsPascalPropertiesParameter()
+        {
+            AvroGenToolResult result = AvroGenHelper.RunAvroGenTool("-h");
+
+            Assert.That(result.ExitCode, Is.EqualTo(0));
+            Assert.That(result.StdOut.Any(s => s.Contains("--pascal-properties")), Is.True);
+        }
     }
 }
