@@ -265,6 +265,26 @@ static void printName(std::ostream &os, const Name &n, size_t depth) {
     os << indent(depth) << R"("name": ")" << n.simpleName() << "\",\n";
 }
 
+// Prints the "aliases" field, if there are any aliases. Like printName(), it
+// ends with a comma, so the caller must print another field after it.
+static void printAliases(std::ostream &os, const Name &n, size_t depth) {
+    const auto &aliases = n.aliases();
+    if (aliases.empty()) {
+        return;
+    }
+    const indent aliasIndent(depth + 1);
+    os << indent(depth) << "\"aliases\": [";
+    for (size_t i = 0; i < aliases.size(); ++i) {
+        if (i > 0) {
+            os << ',';
+        }
+        os << '\n'
+           << aliasIndent << "\"" << aliases[i] << "\"";
+    }
+    os << '\n'
+       << indent(depth) << "],\n";
+}
+
 static void printLogicalType(std::ostream &os, const LogicalType &logicalType, size_t depth) {
     if (logicalType.type() != LogicalType::NONE) {
         os << indent(depth);
@@ -280,20 +300,7 @@ void NodeRecord::printJson(std::ostream &os, size_t depth) const {
     const Name &name = nameAttribute_.get();
     printName(os, name, depth);
 
-    const auto &aliases = name.aliases();
-    if (!aliases.empty()) {
-        os << indent(depth) << "\"aliases\": [";
-        ++depth;
-        for (size_t i = 0; i < aliases.size(); ++i) {
-            if (i > 0) {
-                os << ',';
-            }
-            os << '\n'
-               << indent(depth) << "\"" << aliases[i] << "\"";
-        }
-        os << '\n'
-           << indent(--depth) << "]\n";
-    }
+    printAliases(os, name, depth);
 
     if (!getDoc().empty()) {
         os << indent(depth) << R"("doc": ")"
@@ -552,6 +559,7 @@ void NodeEnum::printJson(std::ostream &os, size_t depth) const {
            << escape(getDoc()) << "\",\n";
     }
     printName(os, nameAttribute_.get(), depth);
+    printAliases(os, nameAttribute_.get(), depth);
     os << indent(depth) << "\"symbols\": [\n";
 
     auto names = leafNameAttributes_.size();
@@ -632,6 +640,7 @@ void NodeFixed::printJson(std::ostream &os, size_t depth) const {
            << escape(getDoc()) << "\",\n";
     }
     printName(os, nameAttribute_.get(), depth);
+    printAliases(os, nameAttribute_.get(), depth);
     os << indent(depth) << "\"size\": " << sizeAttribute_.get();
 
     if (logicalType().type() != LogicalType::NONE) {
