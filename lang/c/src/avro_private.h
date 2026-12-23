@@ -24,9 +24,27 @@ extern "C" {
 #endif
 
 #include <errno.h>
+#include <stddef.h>
 
 #include "avro/errors.h"
 #include "avro/platform.h"
+
+/* Inline Avro values can contain any built-in scalar type. Keep their slots
+ * aligned for pointers, 64-bit integers, floating-point values, and arrays of
+ * those values on ABIs where their alignment exceeds pointer alignment. */
+typedef union avro_value_alignment {
+	void  *pointer;
+	uint64_t  integer;
+	double  floating;
+} avro_value_alignment_t;
+
+static inline size_t
+avro_value_align_size(size_t size)
+{
+	const size_t  alignment = sizeof(avro_value_alignment_t);
+	size_t  remainder = size % alignment;
+	return (remainder == 0) ? size : size + alignment - remainder;
+}
 
 #ifdef HAVE_CONFIG_H
 /* This is only true for now in the autotools build */
