@@ -265,18 +265,21 @@ static void printName(std::ostream &os, const Name &n, size_t depth) {
     os << indent(depth) << R"("name": ")" << n.simpleName() << "\",\n";
 }
 
+// Prints the "aliases" field, if there are any aliases. Like printName(), it
+// ends with a comma, so the caller must print another field after it.
 static void printAliases(std::ostream &os, const Name &n, size_t depth) {
     const auto &aliases = n.aliases();
     if (aliases.empty()) {
         return;
     }
+    const indent aliasIndent(depth + 1);
     os << indent(depth) << "\"aliases\": [";
     for (size_t i = 0; i < aliases.size(); ++i) {
         if (i > 0) {
             os << ',';
         }
         os << '\n'
-           << indent(depth + 1) << "\"" << aliases[i] << "\"";
+           << aliasIndent << "\"" << aliases[i] << "\"";
     }
     os << '\n'
        << indent(depth) << "],\n";
