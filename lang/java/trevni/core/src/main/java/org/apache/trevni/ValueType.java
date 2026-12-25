@@ -17,6 +17,8 @@
  */
 package org.apache.trevni;
 
+import java.util.Locale;
+
 /** The datatypes that may be stored in a column. */
 public enum ValueType {
   NULL, BOOLEAN, INT, LONG, FIXED32, FIXED64, FLOAT, DOUBLE, STRING, BYTES;
@@ -24,7 +26,7 @@ public enum ValueType {
   private final String name;
 
   private ValueType() {
-    this.name = this.name().toLowerCase();
+    this.name = this.name().toLowerCase(Locale.ROOT);
   }
 
   /** Return the name of this type. */
@@ -34,7 +36,7 @@ public enum ValueType {
 
   /** Return a type given its name. */
   public static ValueType forName(String name) {
-    return valueOf(name.toUpperCase());
+    return valueOf(name.toUpperCase(Locale.ROOT));
   }
 
 }
