@@ -19,7 +19,10 @@ package org.apache.avro.util;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Objects;
 import java.util.Random;
 
@@ -35,6 +38,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 public class TestRandomData {
   private long seed;
@@ -113,6 +117,37 @@ public class TestRandomData {
   public void testRandomDataFromReflectedToReflected() throws IOException {
     checkWrite(reflectData, reflectedSchema);
     checkRead(reflectData, reflectedSchema);
+  }
+
+  @Test
+  public void testMainWithBareFilenames() throws Exception {
+    // AVRO-4369: RandomData.main with a bare schema filename and a bare
+    // output filename (both in the current directory) must not throw
+    // NullPointerException. The files have to live in the real working
+    // directory for the names to stay bare.
+    Path cwd = Paths.get("").toAbsolutePath();
+    Path schemaFile = Files.createTempFile(cwd, "avro4369-", ".avsc");
+    Path outputFile = Files.createTempFile(cwd, "avro4369-", ".avro");
+    try {
+      Files.write(schemaFile, TEST_SCHEMA_JSON.getBytes(StandardCharsets.UTF_8));
+      Files.delete(outputFile);
+
+      RandomData.main(new String[] { schemaFile.getFileName().toString(), outputFile.getFileName().toString(), "1" });
+
+      assertTrue(Files.exists(outputFile));
+      int records = 0;
+      try (DataFileReader<Object> reader = new DataFileReader<Object>(outputFile.toFile(),
+          genericData.createDatumReader(TEST_SCHEMA))) {
+        while (reader.hasNext()) {
+          reader.next();
+          records++;
+        }
+      }
+      assertEquals(1, records);
+    } finally {
+      Files.deleteIfExists(schemaFile);
+      Files.deleteIfExists(outputFile);
+    }
   }
 
   private void checkWrite(GenericData genericData, Schema schema) throws IOException {
