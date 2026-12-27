@@ -45,4 +45,4 @@ The [LICENSE](./LICENSE) and [NOTICE](./NOTICE) files in the lang/csharp source 
 
 ## Styling Guidelines
 
-Can be found in [STYLING](./STYLING.MD).
+Can be found in [STYLING](./STYLING.md).
