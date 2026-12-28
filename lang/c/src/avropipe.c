@@ -135,6 +135,10 @@ process_enum(const char *prefix, avro_value_t *value)
 	avro_schema_t  schema = avro_value_get_schema(value);
 	avro_value_get_enum(value, &val);
 	symbol_name = avro_schema_enum_get(schema, val);
+	if (symbol_name == NULL) {
+		fprintf(stderr, "%s\n", avro_strerror());
+		exit(1);
+	}
 	printf("%s\t", prefix);
 	print_bytes_value(symbol_name, strlen(symbol_name));
 	printf("\n");

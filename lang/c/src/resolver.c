@@ -722,6 +722,9 @@ avro_resolver_enum_value(avro_consumer_t *consumer, int value,
 	avro_datum_t  dest = avro_resolver_get_real_dest(resolver, ud_dest);
 
 	const char  *symbol_name = avro_schema_enum_get(resolver->parent.schema, value);
+	if (symbol_name == NULL) {
+		return EINVAL;
+	}
 	debug("Storing symbol %s into %p", symbol_name, dest);
 	return avro_enum_set_name(dest, symbol_name);
 }

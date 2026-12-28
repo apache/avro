@@ -177,6 +177,16 @@ static int test_enum(void)
 		exit(EXIT_FAILURE);
 	}
 
+	if (avro_schema_enum_get(schema, 5) != NULL) {
+		fprintf(stderr, "Unexpected symbol for out-of-range index\n");
+		exit(EXIT_FAILURE);
+	}
+
+	if (avro_schema_enum_get(schema, -1) != NULL) {
+		fprintf(stderr, "Unexpected symbol for negative index\n");
+		exit(EXIT_FAILURE);
+	}
+
 	avro_schema_decref(schema);
 	return 0;
 }
@@ -235,6 +245,21 @@ static int test_record(void)
 		avro_schema_record_field_get_by_index(schema, 1);
 	if (!avro_schema_equal(field1, avro_schema_int())) {
 		fprintf(stderr, "Unexpected field 1\n");
+		exit(EXIT_FAILURE);
+	}
+
+	if (avro_schema_record_field_get(schema, "unknown") != NULL) {
+		fprintf(stderr, "Unexpected schema for \"unknown\" field\n");
+		exit(EXIT_FAILURE);
+	}
+
+	if (avro_schema_record_field_name(schema, 2) != NULL) {
+		fprintf(stderr, "Unexpected name for out-of-range index\n");
+		exit(EXIT_FAILURE);
+	}
+
+	if (avro_schema_record_field_get_by_index(schema, 2) != NULL) {
+		fprintf(stderr, "Unexpected schema for out-of-range index\n");
 		exit(EXIT_FAILURE);
 	}
 

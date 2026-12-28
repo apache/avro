@@ -538,7 +538,10 @@ const char *avro_schema_enum_get(const avro_schema_t enump,
 		st_data_t data;
 		char *sym;
 	} val;
-	st_lookup(avro_schema_to_enum(enump)->symbols, index, &val.data);
+	if (!st_lookup(avro_schema_to_enum(enump)->symbols, index, &val.data)) {
+		avro_set_error("No enum symbol with index %d", index);
+		return NULL;
+	}
 	return val.sym;
 }
 
@@ -690,8 +693,11 @@ avro_schema_t avro_schema_record_field_get(const avro_schema_t
 		st_data_t data;
 		struct avro_record_field_t *field;
 	} val;
-	st_lookup(avro_schema_to_record(record)->fields_byname,
-		  (st_data_t) field_name, &val.data);
+	if (!st_lookup(avro_schema_to_record(record)->fields_byname,
+		       (st_data_t) field_name, &val.data)) {
+		avro_set_error("No field named %s in record", field_name);
+		return NULL;
+	}
 	return val.field->type;
 }
 
@@ -717,7 +723,10 @@ const char *avro_schema_record_field_name(const avro_schema_t schema, int index)
 		st_data_t data;
 		struct avro_record_field_t *field;
 	} val;
-	st_lookup(avro_schema_to_record(schema)->fields, index, &val.data);
+	if (!st_lookup(avro_schema_to_record(schema)->fields, index, &val.data)) {
+		avro_set_error("No field with index %d in record", index);
+		return NULL;
+	}
 	return val.field->name;
 }
 
@@ -728,7 +737,10 @@ avro_schema_t avro_schema_record_field_get_by_index
 		st_data_t data;
 		struct avro_record_field_t *field;
 	} val;
-	st_lookup(avro_schema_to_record(record)->fields, index, &val.data);
+	if (!st_lookup(avro_schema_to_record(record)->fields, index, &val.data)) {
+		avro_set_error("No field with index %d in record", index);
+		return NULL;
+	}
 	return val.field->type;
 }
 
