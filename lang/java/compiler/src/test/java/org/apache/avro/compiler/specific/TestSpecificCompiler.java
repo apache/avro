@@ -388,6 +388,31 @@ public class TestSpecificCompiler {
   }
 
   @Test
+  void bigDecimalLogicalTypeFollowsDecimalOption() throws IOException {
+    Schema amount = LogicalTypes.bigDecimal().addToSchema(Schema.create(Schema.Type.BYTES));
+    Schema nullableAmount = Schema.createUnion(Schema.create(Schema.Type.NULL), amount);
+    Schema record = SchemaBuilder.record("Quote").fields().name("price").type(amount).noDefault().name("discount")
+        .type(nullableAmount).withDefault(null).endRecord();
+    SpecificCompiler compiler = new SpecificCompiler(record);
+
+    assertEquals("java.nio.ByteBuffer", compiler.javaType(amount));
+    assertEquals("null", compiler.conversionInstance(amount));
+    assertTrue(compiler.getUsedConversionClasses(record).isEmpty());
+
+    compiler.setEnableDecimalLogicalType(true);
+    assertEquals("java.math.BigDecimal", compiler.javaType(amount));
+    assertEquals("java.math.BigDecimal", compiler.javaType(nullableAmount));
+    assertEquals("new org.apache.avro.Conversions.BigDecimalConversion()", compiler.conversionInstance(amount));
+    assertEquals(Set.of("org.apache.avro.Conversions.BigDecimalConversion"), compiler.getUsedConversionClasses(record));
+    assertCompilesWithJavaCompiler(OUTPUT_DIR, compiler.compile());
+
+    compiler.setEnableDecimalLogicalType(false);
+    assertEquals("java.nio.ByteBuffer", compiler.javaType(nullableAmount));
+    compiler.addCustomConversion(org.apache.avro.Conversions.BigDecimalConversion.class);
+    assertEquals("java.math.BigDecimal", compiler.javaType(amount));
+  }
+
+  @Test
   void javaTypeWithDateTimeTypes() throws Exception {
     SpecificCompiler compiler = createCompiler();
 
