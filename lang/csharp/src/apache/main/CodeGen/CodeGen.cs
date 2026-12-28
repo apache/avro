@@ -76,6 +76,16 @@ namespace Avro
         protected Dictionary<string, CodeNamespace> NamespaceLookup { get; private set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether record properties are generated with PascalCase names,
+        /// e.g. <c>OrderId</c> for the Avro field <c>order_id</c>. A field keeps its Avro name if the PascalCase
+        /// name is not a valid identifier or conflicts with another member. The default is <c>false</c>.
+        /// </summary>
+        /// <value>
+        /// <c>true</c> to generate PascalCase property names; <c>false</c> to use the Avro field names.
+        /// </value>
+        public bool PascalCaseProperties { get; set; }
+
+        /// <summary>
         /// Initializes a new instance of the <see cref="CodeGen"/> class.
         /// </summary>
         public CodeGen()
@@ -789,6 +799,8 @@ namespace Avro
                 cmmPut.Attributes |= MemberAttributes.Override;
             }
 
+            IDictionary<string, string> propertyNames = GetPropertyNames(recordSchema);
+
             foreach (Field field in recordSchema.Fields)
             {
                 // Determine type of field
@@ -802,7 +814,8 @@ namespace Avro
                 codeField.Attributes = MemberAttributes.Private;
                 if (field.Schema is EnumSchema es && es.Default != null)
                 {
-                    codeField.InitExpression = new CodeTypeReferenceExpression($"{es.Namespace}.{es.Name}.{es.Default}");
+                    codeField.InitExpression = new CodeTypeReferenceExpression(
+                        new CodeTypeReference($"{es.Namespace}.{es.Name}.{es.Default}", CodeTypeReferenceOptions.GlobalReference));
                 }
 
                 // Process field documentation if it exist and add to the field
@@ -821,7 +834,8 @@ namespace Avro
 
                 // Create reference to the field - this.fieldname
                 var fieldRef = new CodeFieldReferenceExpression(new CodeThisReferenceExpression(), privFieldName);
-                var mangledName = CodeGenUtil.Instance.Mangle(field.Name);
+                string propertyName = propertyNames[field.Name];
+                var mangledName = CodeGenUtil.Instance.Mangle(propertyName);
 
                 // Create field property with get and set methods
                 var property = new CodeMemberProperty();
@@ -833,6 +847,14 @@ namespace Avro
                 if (propertyComment != null)
                 {
                     property.Comments.Add(propertyComment);
+                }
+
+                // Reflect reader and writer match properties by name, so record the Avro name of renamed properties
+                if (propertyName != field.Name)
+                {
+                    property.CustomAttributes.Add(new CodeAttributeDeclaration(
+                        new CodeTypeReference(typeof(Reflect.AvroFieldAttribute), CodeTypeReferenceOptions.GlobalReference),
+                        new CodeAttributeArgument(new CodePrimitiveExpression(field.Name))));
                 }
 
                 // Add field property to class
@@ -896,6 +918,59 @@ namespace Avro
             codens.Types.Add(ctd);
 
             return ctd;
+        }
+
+        /// <summary>
+        /// Determines the C# property name of each field in a record.
+        /// </summary>
+        /// <param name="recordSchema">record schema.</param>
+        /// <returns>
+        /// Property names, not yet mangled, by Avro field name.
+        /// </returns>
+        private IDictionary<string, string> GetPropertyNames(RecordSchema recordSchema)
+        {
+            if (!PascalCaseProperties)
+            {
+                return recordSchema.Fields.ToDictionary(f => f.Name, f => f.Name);
+            }
+
+            // Names which would not compile, or would hide an inherited member such as Exception.Message
+            Type baseType = recordSchema.Tag == Schema.Type.Error ? typeof(Specific.SpecificException) : typeof(object);
+            var reservedNames = new HashSet<string>(baseType.GetMembers().Select(m => m.Name), StringComparer.Ordinal)
+            {
+                recordSchema.Name, "Schema", "Get", "Put"
+            };
+
+            // All fields sharing a PascalCase name keep their Avro names, so the result does not depend on field order
+            var propertyNames = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var group in recordSchema.Fields.GroupBy(f => ToPascalCase(f.Name), StringComparer.Ordinal))
+            {
+                bool usable = group.Count() == 1
+                    && group.Key.Length > 0
+                    && !char.IsDigit(group.Key[0])
+                    && !reservedNames.Contains(group.Key);
+
+                foreach (Field field in group)
+                {
+                    propertyNames.Add(field.Name, usable ? group.Key : field.Name);
+                }
+            }
+
+            return propertyNames;
+        }
+
+        /// <summary>
+        /// Removes underscores, and converts the first character and each character following an underscore to upper case.
+        /// </summary>
+        /// <param name="name">name to convert.</param>
+        /// <returns>
+        /// The converted name.
+        /// </returns>
+        private static string ToPascalCase(string name)
+        {
+            return string.Concat(name
+                .Split(new[] { '_' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(word => char.ToUpperInvariant(word[0]) + word.Substring(1)));
         }
 
         /// <summary>
