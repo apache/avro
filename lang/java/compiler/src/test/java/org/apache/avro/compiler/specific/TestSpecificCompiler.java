@@ -33,7 +33,11 @@ import org.apache.avro.Protocol;
 import org.apache.avro.Schema;
 import org.apache.avro.SchemaBuilder;
 import org.apache.avro.SchemaParser;
+import org.apache.avro.generic.GenericData;
 import org.apache.avro.generic.GenericData.StringType;
+import org.apache.avro.generic.GenericDatumWriter;
+import org.apache.avro.io.Encoder;
+import org.apache.avro.io.EncoderFactory;
 import org.apache.avro.specific.SpecificData;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,11 +46,15 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileReader;
 import java.io.IOException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -725,6 +733,27 @@ public class TestSpecificCompiler {
   void mangleEnumSymbol() throws Exception {
     testManglingReservedIdentifiers(SchemaBuilder.enumeration("Enum").symbols("__test__").toString(), false,
         "testMangleEnumSymbol");
+  }
+
+  @Test
+  void serializeEnumWithReservedSymbols() throws Exception {
+    Schema schema = SchemaBuilder.enumeration("example.Period").symbols("null", "day", "new");
+    assertCompilesWithJavaCompiler(OUTPUT_DIR, new SpecificCompiler(schema).compile());
+
+    try (URLClassLoader loader = new URLClassLoader(new URL[] { OUTPUT_DIR.toURI().toURL() },
+        getClass().getClassLoader())) {
+      Object[] constants = loader.loadClass(schema.getFullName()).getEnumConstants();
+      assertEquals("null$", ((Enum<?>) constants[0]).name());
+      for (int i = 0; i < constants.length; i++) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        Encoder encoder = EncoderFactory.get().jsonEncoder(schema, out);
+        new GenericDatumWriter<>(schema).write(constants[i], encoder);
+        encoder.flush();
+        String symbol = schema.getEnumSymbols().get(i);
+        assertEquals("\"" + symbol + "\"", out.toString(StandardCharsets.UTF_8));
+        assertTrue(GenericData.get().validate(schema, constants[i]));
+      }
+    }
   }
 
   @Test
