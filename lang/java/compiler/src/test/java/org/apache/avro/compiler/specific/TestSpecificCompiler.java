@@ -716,6 +716,21 @@ public class TestSpecificCompiler {
   }
 
   @Test
+  void fieldsShadowingEqualityHelpers() throws IOException {
+    Schema javaField = SchemaBuilder.record("PackageShadow").fields().name("java").type().nullType().noDefault()
+        .endRecord();
+    Schema utf8Field = SchemaBuilder.record("StringShadow").fields().requiredInt("Utf8").requiredString("value")
+        .endRecord();
+    Schema wrapperField = SchemaBuilder.record("NumberShadow").fields().requiredInt("Integer").endRecord();
+
+    List<SpecificCompiler.OutputFile> outputs = new ArrayList<>();
+    for (Schema schema : List.of(javaField, utf8Field, wrapperField)) {
+      outputs.addAll(new SpecificCompiler(schema).compile());
+    }
+    assertCompilesWithJavaCompiler(OUTPUT_DIR, outputs);
+  }
+
+  @Test
   void mangleEnumName() throws Exception {
     testManglingReservedIdentifiers(SchemaBuilder.enumeration("__test__").symbols("reserved").toString(), true,
         "testMangleEnumName");
