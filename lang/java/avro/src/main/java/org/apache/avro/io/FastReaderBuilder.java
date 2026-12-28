@@ -24,7 +24,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
-import java.util.function.IntFunction;
 
 import org.apache.avro.AvroTypeException;
 import org.apache.avro.Conversion;
@@ -147,7 +146,6 @@ public class FastReaderBuilder {
 
     // generate supplier for the new object instances
     Object testInstance = action.instanceSupplier.newInstance(null, action.reader);
-    IntFunction<Conversion<?>> conversionSupplier = getConversionSupplier(testInstance);
 
     ExecutionStep[] readSteps = new ExecutionStep[action.fieldActions.length + action.readerOrder.length
         - action.firstDefault];
@@ -161,8 +159,7 @@ public class FastReaderBuilder {
         readSteps[i] = (r, decoder) -> GenericDatumReader.skip(fieldAction.writer, decoder);
       } else {
         Field readerField = action.readerOrder[fieldCounter++];
-        Conversion<?> conversion = conversionSupplier.apply(readerField.pos());
-        FieldReader reader = getReaderFor(fieldAction, conversion);
+        FieldReader reader = getFieldReader(fieldAction, testInstance, readerField.pos());
         readSteps[i] = createFieldSetter(readerField, reader);
       }
     }
@@ -244,12 +241,15 @@ public class FastReaderBuilder {
     return out.toByteArray();
   }
 
-  private IntFunction<Conversion<?>> getConversionSupplier(Object record) {
-    if (record instanceof SpecificRecordBase) {
-      return ((SpecificRecordBase) record)::getConversion;
-    } else {
-      return index -> null;
+  private FieldReader getFieldReader(Action action, Object record, int position) throws IOException {
+    if (!(record instanceof SpecificRecordBase)) {
+      return getReaderFor(action, null);
     }
+
+    // Match SpecificDatumReader.readField. A null conversion means the generated
+    // field expects the raw value, even when the model has a conversion registered.
+    Conversion<?> conversion = ((SpecificRecordBase) record).getConversion(position);
+    return conversion == null ? getNonConvertedReader(action) : getReaderFor(action, conversion);
   }
 
   private RecordReader getRecordReaderFromCache(Schema readerSchema, Schema writerSchema) {
