@@ -291,7 +291,7 @@ public class ReflectData extends SpecificData {
       return false;
     if (datum instanceof GenericFixed)
       return false;
-    return getSchema(datum.getClass()).getType() == Schema.Type.RECORD;
+    return getRecordSchema(datum).getType() == Schema.Type.RECORD;
   }
 
   /**
@@ -335,7 +335,15 @@ public class ReflectData extends SpecificData {
   protected Schema getRecordSchema(Object record) {
     if (record instanceof GenericContainer)
       return super.getRecordSchema(record);
-    return getSchema(record.getClass());
+    Schema schema = getSchema(record.getClass());
+    if (schema.isUnion()) {
+      // A concrete class can be one of the branches of its own @Union.
+      Integer index = schema.getIndexNamed(record.getClass().getCanonicalName());
+      if (index != null) {
+        return schema.getTypes().get(index);
+      }
+    }
+    return schema;
   }
 
   @Override
@@ -623,6 +631,10 @@ public class ReflectData extends SpecificData {
 
   @Override
   protected Schema createSchema(Type type, Map<String, Schema> names) {
+    return createSchema(type, names, false);
+  }
+
+  private Schema createSchema(Type type, Map<String, Schema> names, boolean skipUnion) {
     if (type instanceof GenericArrayType) { // generic array
       Type component = ((GenericArrayType) type).getGenericComponentType();
       if (component == Byte.TYPE) // byte array
@@ -706,6 +718,12 @@ public class ReflectData extends SpecificData {
       if (conversion != null) {
         return conversion.getRecommendedSchema();
       }
+      // The names map holds the concrete record. Other uses of the declaring
+      // class must still see the entire union, even if that record is cached.
+      Union union = skipUnion ? null : c.getAnnotation(Union.class);
+      if (union != null) {
+        return getAnnotatedUnion(union, names, c);
+      }
       String fullName = c.getName();
       Schema schema = names.get(fullName);
       if (schema == null) {
@@ -715,10 +733,7 @@ public class ReflectData extends SpecificData {
         String space = c.getPackage() == null ? "" : c.getPackage().getName();
         if (c.getEnclosingClass() != null) // nested class
           space = c.getEnclosingClass().getName().replace('$', '.');
-        Union union = c.getAnnotation(Union.class);
-        if (union != null) { // union annotated
-          return getAnnotatedUnion(union, names);
-        } else if (isStringable(c)) { // Stringable
+        if (isStringable(c)) { // Stringable
           Schema result = Schema.create(Schema.Type.STRING);
           result.addProp(CLASS_PROP, c.getName());
           return result;
@@ -827,9 +842,15 @@ public class ReflectData extends SpecificData {
 
   // construct a schema from a union annotation
   private Schema getAnnotatedUnion(Union union, Map<String, Schema> names) {
+    return getAnnotatedUnion(union, names, null);
+  }
+
+  private Schema getAnnotatedUnion(Union union, Map<String, Schema> names, Class<?> declaringClass) {
     List<Schema> branches = new ArrayList<>();
-    for (Class branch : union.value())
-      branches.add(createSchema(branch, names));
+    for (Class<?> branch : union.value()) {
+      // Only suppress the annotation on the branch that declares this union.
+      branches.add(branch == declaringClass ? createSchema(branch, names, true) : createSchema(branch, names));
+    }
     return Schema.createUnion(branches);
   }
 
