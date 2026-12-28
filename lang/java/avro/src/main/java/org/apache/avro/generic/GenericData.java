@@ -355,10 +355,7 @@ public class GenericData {
 
     @Override
     public boolean equals(final Object o) {
-      if (!(o instanceof Collection)) {
-        return false;
-      }
-      return GenericData.get().compare(this, o, this.getSchema(), true) == 0;
+      return super.equals(o);
     }
 
     @Override
