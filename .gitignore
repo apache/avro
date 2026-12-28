@@ -28,7 +28,9 @@ test-output
 vendor
 composer.lock
 .phpunit.result.cache
-.mvn/jvm.config # Maven JVM settings
+# Local Maven and JVM settings
+.mvn/jvm.config
+.mvn/maven.config
 **/*.run.xml    # Intellij IDEA Run configurations
 
 # These can be refined if Avro adopts an AI strategy / skills
