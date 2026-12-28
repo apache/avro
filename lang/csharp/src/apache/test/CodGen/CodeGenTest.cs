@@ -17,6 +17,7 @@
  */
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis.CSharp;
@@ -71,6 +72,92 @@ namespace Avro.Test.CodeGen
             Assert.That(CodeGenUtil.Instance.Mangle(input), Is.EqualTo(mangled));
             // Unmangle
             Assert.That(CodeGenUtil.Instance.UnMangle(mangled), Is.EqualTo(input));
+        }
+
+        [Test]
+        public void TestWriteTypesRejectsNamespaceOutsideOutputDirectory()
+        {
+            string outputdir = CreateTempDirectory();
+            string outside = Path.Combine(Path.GetTempPath(), "avro-codegen-" + Guid.NewGuid().ToString("N"));
+
+            try
+            {
+                Avro.CodeGen codegen = new Avro.CodeGen();
+                codegen.AddSchema(@"{""type"":""record"",""name"":""Escaped"",""namespace"":""" +
+                    JsonQuote(outside) + @""",""fields"":[{""name"":""f"",""type"":""string""}]}");
+                codegen.GenerateCode();
+
+                Assert.Throws<CodeGenException>(() => codegen.WriteTypes(outputdir));
+                Assert.That(Directory.Exists(outside), Is.False);
+            }
+            finally
+            {
+                Delete(outputdir);
+                Delete(outside);
+            }
+        }
+
+        [Test]
+        public void TestWriteTypesRejectsProtocolNameOutsideOutputDirectory()
+        {
+            string outputdir = CreateTempDirectory();
+            string outside = CreateTempDirectory();
+
+            try
+            {
+                Avro.CodeGen codegen = new Avro.CodeGen();
+                codegen.AddProtocol(@"{""protocol"":""" + JsonQuote(Path.Combine(outside, "Escaped")) +
+                    @""",""namespace"":""com.example"",""types"":[],""messages"":{}}");
+                codegen.GenerateCode();
+
+                Assert.Throws<CodeGenException>(() => codegen.WriteTypes(outputdir));
+                Assert.That(Directory.GetFiles(outside), Is.Empty);
+            }
+            finally
+            {
+                Delete(outputdir);
+                Delete(outside);
+            }
+        }
+
+        [Test]
+        public void TestWriteTypesKeepsNamespaceDirectories()
+        {
+            string outputdir = CreateTempDirectory();
+
+            try
+            {
+                Avro.CodeGen codegen = new Avro.CodeGen();
+                codegen.AddSchema(@"{""type"":""record"",""name"":""Player"",""namespace"":""avro.examples.baseball"",""fields"":[{""name"":""number"",""type"":""int""}]}");
+                codegen.GenerateCode();
+                codegen.WriteTypes(outputdir);
+
+                Assert.That(System.IO.File.Exists(Path.Combine(outputdir, "avro", "examples", "baseball", "Player.cs")));
+            }
+            finally
+            {
+                Delete(outputdir);
+            }
+        }
+
+        private static string CreateTempDirectory()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "avro-codegen-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            return dir;
+        }
+
+        private static string JsonQuote(string path)
+        {
+            return path.Replace("\\", "\\\\");
+        }
+
+        private static void Delete(string dir)
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, true);
+            }
         }
 
         [TestFixture]

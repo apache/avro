@@ -1187,6 +1187,8 @@ namespace Avro
             opts.IndentString = "\t";
             opts.BlankLinesBetweenMembers = false;
 
+            string root = Path.GetFullPath(string.IsNullOrEmpty(outputdir) ? "." : outputdir);
+
             CodeNamespaceCollection nsc = CompileUnit.Namespaces;
             for (int i = 0; i < nsc.Count; i++)
             {
@@ -1199,6 +1201,8 @@ namespace Avro
                     {
                         dir = Path.Combine(dir, name);
                     }
+
+                    dir = ConfineToOutputDirectory(root, dir);
                 }
                 Directory.CreateDirectory(dir);
 
@@ -1213,7 +1217,8 @@ namespace Avro
                 for (int j = 0; j < types.Count; j++)
                 {
                     var ctd = types[j];
-                    string file = Path.Combine(dir, Path.ChangeExtension(CodeGenUtil.Instance.UnMangle(ctd.Name), "cs"));
+                    string file = ConfineToOutputDirectory(root,
+                        Path.Combine(dir, Path.ChangeExtension(CodeGenUtil.Instance.UnMangle(ctd.Name), "cs")));
                     using (var writer = new StreamWriter(file, false))
                     {
                         new_ns.Types.Add(ctd);
@@ -1222,6 +1227,36 @@ namespace Avro
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// Returns the full path of <paramref name="path"/>, provided it is inside the
+        /// output directory. Schema namespaces and protocol names are not restricted to
+        /// the Avro name grammar, so a rooted or traversing value would otherwise make
+        /// <see cref="Path.Combine(string, string)"/> drop the output directory and let
+        /// the schema pick where the generated files are written.
+        /// </summary>
+        /// <param name="root">full path of the output directory.</param>
+        /// <param name="path">path the generator is about to write to.</param>
+        /// <returns>full path of <paramref name="path"/>.</returns>
+        /// <exception cref="CodeGenException">
+        /// <paramref name="path"/> resolves outside <paramref name="root"/>.
+        /// </exception>
+        private static string ConfineToOutputDirectory(string root, string path)
+        {
+            string full = Path.GetFullPath(path);
+            string prefix = root[root.Length - 1] == Path.DirectorySeparatorChar
+                ? root
+                : root + Path.DirectorySeparatorChar;
+
+            if (!full.Equals(root, StringComparison.Ordinal)
+                && !full.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                throw new CodeGenException(
+                    $"Generated file path \"{full}\" is outside the output directory \"{root}\"");
+            }
+
+            return full;
         }
 
         /// <summary>
