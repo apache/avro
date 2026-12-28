@@ -209,8 +209,10 @@ public abstract class Responder {
     HandshakeRequest request = handshakeReader.read(null, in);
     Protocol remote = protocols.get(request.getClientHash());
     if (remote == null && request.getClientProtocol() != null) {
-      remote = Protocol.parse(request.getClientProtocol().toString());
-      protocols.put(request.getClientHash(), remote);
+      String clientText = request.getClientProtocol().toString();
+      remote = Protocol.parse(clientText);
+      if (ProtocolHash.of(clientText).equals(request.getClientHash()))
+        protocols.put(request.getClientHash(), remote);
     }
     HandshakeResponse response = new HandshakeResponse();
     if (localHash.equals(request.getServerHash())) {
