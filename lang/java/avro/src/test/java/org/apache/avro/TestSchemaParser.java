@@ -27,6 +27,7 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.List;
 
 import static java.util.Collections.singletonList;
@@ -71,6 +72,23 @@ class TestSchemaParser {
 
     Schema schema = new SchemaParser().parse(tempFile).mainSchema();
     assertEquals(SCHEMA_REAL, schema);
+  }
+
+  @Test
+  void testParseBareFilename() throws IOException {
+    // AVRO-4369: a bare filename has no parent path; it must resolve in the
+    // current directory instead of throwing NullPointerException. The file
+    // has to live in the real working directory for the name to stay bare.
+    Path cwd = Paths.get("").toAbsolutePath();
+    Path tempFile = Files.createTempFile(cwd, "avro4369-", ".avsc");
+    try {
+      Files.write(tempFile, singletonList(SCHEMA_JSON));
+
+      Schema schema = new SchemaParser().parse(tempFile.getFileName()).mainSchema();
+      assertEquals(SCHEMA_REAL, schema);
+    } finally {
+      Files.deleteIfExists(tempFile);
+    }
   }
 
   @Test

@@ -212,7 +212,10 @@ public class RandomData implements Iterable<Object> {
       writer.setCodec(CodecFactory.fromString(args.length >= 4 ? args[3] : "null"));
       writer.setMeta("user_metadata", "someByteArray".getBytes(StandardCharsets.UTF_8));
       File file = new File(args[1]);
-      Files.createDirectories(Paths.get(file.getParent()));
+      String parent = file.getParent();
+      if (parent != null) {
+        Files.createDirectories(Paths.get(parent));
+      }
       writer.create(sch, file);
 
       for (Object datum : new RandomData(sch, Integer.parseInt(args[2]))) {
