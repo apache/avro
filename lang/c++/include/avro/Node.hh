@@ -153,7 +153,8 @@ public:
 
     void addName(const std::string &name) {
         checkLock();
-        checkName(Name(name));
+        // Field names and enum symbols are simple names, without a namespace.
+        checkName(Name(name, ""));
         doAddName(name);
     }
     virtual size_t names() const = 0;
