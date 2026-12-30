@@ -19,6 +19,7 @@
 #include "Compiler.hh"
 #include "GenericDatum.hh"
 #include "NodeImpl.hh"
+#include "Schema.hh"
 #include "ValidSchema.hh"
 
 #include <boost/algorithm/string/replace.hpp>
@@ -957,6 +958,16 @@ static void testCustomAttributesSchema2Json2Schema() {
     }
 }
 
+static void testDottedFieldAndSymbolNames() {
+    RecordSchema record("ns.Record");
+    BOOST_CHECK_THROW(record.addField("a.b", IntSchema()), Exception);
+    record.addField("b", IntSchema());
+
+    EnumSchema symbols("ns.Enum");
+    BOOST_CHECK_THROW(symbols.addSymbol("a.b"), Exception);
+    symbols.addSymbol("b");
+}
+
 } // namespace schema
 } // namespace avro
 
@@ -987,5 +998,6 @@ init_unit_test_suite(int /*argc*/, char * /*argv*/[]) {
     ts->add(BOOST_TEST_CASE(&avro::schema::testCustomAttributesJson2Schema2Json));
     ts->add(BOOST_TEST_CASE(&avro::schema::testPrimitiveCustomAttributesJsonRoundTrip));
     ts->add(BOOST_TEST_CASE(&avro::schema::testCustomAttributesSchema2Json2Schema));
+    ts->add(BOOST_TEST_CASE(&avro::schema::testDottedFieldAndSymbolNames));
     return ts;
 }
