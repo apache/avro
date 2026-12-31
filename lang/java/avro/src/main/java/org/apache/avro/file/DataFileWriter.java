@@ -242,6 +242,9 @@ public class DataFileWriter<D> implements Closeable, Flushable {
     }
 
     init(out);
+    // out appends to the existing file, so positions returned by sync() start at
+    // the current length of that file.
+    this.out.position = in.length();
 
     return this;
   }

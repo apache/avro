@@ -31,6 +31,7 @@ import org.apache.avro.io.BinaryEncoder;
 import org.apache.avro.io.DatumReader;
 import org.apache.avro.io.EncoderFactory;
 import org.apache.avro.util.RandomData;
+import org.apache.avro.util.Utf8;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -325,6 +326,30 @@ public class TestDataFile {
   @Test
   public void test12() throws IOException {
     readFile(new File("target/test-classes/share/test/data/test.avro12"), new GenericDatumReader<>());
+  }
+
+  @Test
+  public void syncAfterAppendToReturnsFilePosition() throws IOException {
+    File file = new File(DIR, "syncAfterAppendTo.avro");
+    Schema schema = Schema.create(Schema.Type.STRING);
+    try (DataFileWriter<String> writer = new DataFileWriter<>(new GenericDatumWriter<>())) {
+      writer.create(schema, file);
+      writer.append("first");
+    }
+
+    long position;
+    try (DataFileWriter<String> writer = new DataFileWriter<String>(new GenericDatumWriter<>()).appendTo(file)) {
+      assertEquals(file.length(), writer.sync());
+      writer.append("second");
+      position = writer.sync();
+      assertEquals(file.length(), position);
+      writer.append("third");
+    }
+
+    try (DataFileReader<Object> reader = new DataFileReader<>(file, new GenericDatumReader<>())) {
+      reader.seek(position);
+      assertEquals(new Utf8("third"), reader.next());
+    }
   }
 
   @Test
