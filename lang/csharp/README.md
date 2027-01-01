@@ -32,6 +32,10 @@ Install-Package Apache.Avro
 | Avro.test           |                            | Unit Tests |                    |                   |✔️        |✔️        |✔️        |
 | Avro.benchmark      |                            | Exe        |                    |                   |✔️        |✔️        |✔️        |
 
+## Decoding limits
+
+A recursive schema lets a few bytes of input describe arbitrarily deep nesting. The readers count every record, array, map and union they descend into and throw an `AvroException` when a value is nested deeper than 100 levels. Set the `AVRO_MAX_DECODE_DEPTH` environment variable to change the limit. A limit above about 1,500 needs a larger stack than the 1.5 MB that .NET threads get by default on Windows.
+
 ## Dependency package version strategy
 
 1. Use [`versions.props`](./versions.props) to specify package versions. `PackageReference` elements in `.csproj` files should use only version properties defined in [`versions.props`](./versions.props).
