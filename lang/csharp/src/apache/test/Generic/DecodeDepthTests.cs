@@ -75,9 +75,28 @@ namespace Avro.Test.Generic
             Schema schema = Schema.Parse(schemaText);
 
             AssertTooDeep(() => Read(reader, schema, schema, Encode(schemaText, records)));
+        }
 
-            // The refused value must not count against the next one on the same thread.
-            Read(reader, schema, schema, Encode(schemaText, MaxRecords));
+        [Test]
+        public void RefusedValueDoesNotCountAgainstTheNextOne(
+            [ValueSource(nameof(Readers))] string reader, [ValueSource(nameof(Schemas))] string schemaText)
+        {
+            Schema schema = Schema.Parse(schemaText);
+
+            OnThread(() =>
+            {
+                AssertTooDeep(() => Read(reader, schema, schema, Decoder(Encode(schemaText, MaxRecords + 1))));
+                Read(reader, schema, schema, Decoder(Encode(schemaText, MaxRecords)));
+            });
+        }
+
+        [Test]
+        public void SiblingsAreNotNested([ValueSource(nameof(Readers))] string reader)
+        {
+            Schema schema = Schema.Parse(ArrayTree);
+            byte[] thousandChildren = new byte[] { 0xD0, 0x0F }.Concat(new byte[1001]).ToArray();
+
+            Read(reader, schema, schema, thousandChildren);
         }
 
         [Test]
@@ -98,6 +117,16 @@ namespace Avro.Test.Generic
         {
             AssertTooDeep(() => Read(reader, WithExtraField(schemaText), Schema.Parse(DepthOrder.SchemaText),
                 Encode(schemaText, records).Concat(new byte[] { 84 }).ToArray()));
+        }
+
+        // Takes no data at all. The error passes a hundred records on its way out, so it must not
+        // keep any stack for them.
+        [Test]
+        public void RecordThatContainsItselfIsRefused([ValueSource(nameof(Readers))] string reader)
+        {
+            Schema schema = Schema.Parse(Node.Replace("[\"null\",\"DepthNode\"]", "\"DepthNode\""));
+
+            AssertTooDeep(() => Read(reader, schema, schema, new byte[0]));
         }
 
         [Test]
@@ -161,17 +190,25 @@ namespace Avro.Test.Generic
                 "\"fields\":[", "\"fields\":[{\"name\":\"extra\",\"type\":" + schemaText + "},"));
         }
 
-        // Reads on a 1.5 MB stack, the default on Windows, whatever the platform's own default is.
+        private static Decoder Decoder(byte[] data) => new BinaryDecoder(new MemoryStream(data));
+
         private static object Read(string reader, Schema writerSchema, Schema readerSchema, byte[] data)
         {
             object result = null;
+            OnThread(() => result = Read(reader, writerSchema, readerSchema, Decoder(data)));
+            return result;
+        }
+
+        // Runs on a 1.5 MB stack, the default on Windows, whatever the platform's own default is.
+        private static void OnThread(Action action)
+        {
             ExceptionDispatchInfo error = null;
             var thread = new Thread(
                 () =>
                 {
                     try
                     {
-                        result = Read(reader, writerSchema, readerSchema, new BinaryDecoder(new MemoryStream(data)));
+                        action();
                     }
                     catch (Exception ex)
                     {
@@ -182,7 +219,6 @@ namespace Avro.Test.Generic
             thread.Start();
             thread.Join();
             error?.Throw();
-            return result;
         }
 
         private static object Read(string reader, Schema writerSchema, Schema readerSchema, Decoder decoder)
